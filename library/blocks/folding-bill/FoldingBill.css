@@ -1,0 +1,38 @@
+/* ══ Folding bill (lab/FoldingBill.tsx) ═════════════════════════
+   The canvas is three.js's own; touch-action off so a finger
+   folds the bill rather than scrolling the page. */
+.fbill { position: relative; }
+
+.fbill-gl { display: block; position: absolute; }
+
+.fbill-gl { touch-action: none; cursor: default; }
+
+.fbill-gl[data-over="true"] { cursor: grab; }
+
+.fbill-gl[data-held="true"] { cursor: grabbing; }
+
+.fbill-flat {
+  position: absolute;
+  inset: 24% 8%;
+  display: flex;
+  perspective: 430px;
+  transform: rotate(6deg);
+  touch-action: none;
+  cursor: grab;
+}
+.fbill-flat[data-held] { cursor: grabbing; }
+.fbill-flat span {
+  width: 50%;
+  background: linear-gradient(130deg, #eff3f5, #b1babf 82%, #dbe1e3);
+  border: 1px solid #b4bcc0;
+  border-radius: 6px 0 0 6px;
+  transform-origin: right;
+  transform: rotateY(calc(-1 * var(--angle, 0deg)));
+  transition: transform 350ms ease-out;
+}
+.fbill-flat span + span {
+  border-radius: 0 6px 6px 0;
+  transform-origin: left;
+  transform: rotateY(var(--angle, 0deg));
+}
+.fbill-flat[data-held] span { transition: none; }

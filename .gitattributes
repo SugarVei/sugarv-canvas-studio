@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.webp binary
+*.bat text eol=crlf
+library/PACKAGE_LICENSES.txt -text

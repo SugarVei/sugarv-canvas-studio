@@ -1,0 +1,32 @@
+html,
+body,
+#sv-page-mount {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+body {
+  font-family: Inter, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+.sv-output {
+  min-height: 100vh;
+  width: 100%;
+}
+.sv-output-bounds {
+  position: relative;
+  margin: 0 auto;
+  overflow: hidden;
+}
+.sv-output-page {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+.sv-output-item {
+  position: absolute;
+  box-sizing: border-box;
+  isolation: isolate;
+}

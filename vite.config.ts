@@ -1,0 +1,45 @@
+import { defineConfig, type Plugin } from "vite";
+import react from "@vitejs/plugin-react";
+import { readFileSync } from "node:fs";
+
+function portableEditor(): Plugin {
+  return {
+    name: "sugarv-offline-editor",
+    enforce: "post",
+    generateBundle(_, bundle) {
+      const document = bundle["index.html"];
+      if (!document || document.type !== "asset") throw new Error("Missing index.html");
+      let html = String(document.source);
+      for (const [file, asset] of Object.entries(bundle)) {
+        if (asset.type === "chunk") {
+          const tag = /<script\b[^>]*\bsrc="([^"]+)"[^>]*><\/script>/g;
+          html = html.replace(tag, (match, src) => src.replace(/^\.\//, "") === file
+            ? "<script type=\"module\">" + asset.code.replace(/<\/script/gi, "<\\/script") + "</script>"
+            : match);
+          delete bundle[file];
+        } else if (file.endsWith(".css")) {
+          const tag = /<link\b[^>]*\bhref="([^"]+)"[^>]*>/g;
+          html = html.replace(tag, (match, href) => href.replace(/^\.\//, "") === file
+            ? "<style>" + String(asset.source).replace(/<\/style/gi, "<\\/style") + "</style>"
+            : match);
+          delete bundle[file];
+        }
+      }
+      const notices = ["LICENSE","THIRD_PARTY.md","Inter-OFL.txt","PACKAGE_LICENSES.txt"]
+        .map(file => readFileSync(new URL("./library/" + file, import.meta.url), "utf8")).join("\n\n");
+      document.source = html.replace("<head>", () => '<head><script type="text/plain" id="licenses">' + notices.replace(/<\/script/gi, "<\\/script") + '</script>');
+    },
+  };
+}
+
+export default defineConfig({
+  base: "./",
+  publicDir: false,
+  plugins: [react(), portableEditor()],
+  build: {
+    assetsInlineLimit: Infinity,
+    modulePreload: false,
+    cssCodeSplit: false,
+    rolldownOptions: { output: { codeSplitting: false } },
+  },
+});
