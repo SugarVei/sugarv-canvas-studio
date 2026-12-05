@@ -78,7 +78,7 @@ export function itemNavigation(
         let target = event.target;
         const native = event.nativeEvent;
         // Touch capture can retarget a real tap to the control's container.
-        if (hasButtons && native instanceof PointerEvent && native.pointerType !== "mouse" &&
+        if (hasButtons && "pointerType" in native && native.pointerType !== "mouse" &&
           event.detail > 0 && target instanceof Element && !target.closest(buttonSelector)) {
           const hit = target.ownerDocument.elementFromPoint(event.clientX, event.clientY);
           if (hit && target.contains(hit)) target = hit;

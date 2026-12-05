@@ -978,11 +978,6 @@ export function App() {
 
                 <div
                   className="dock-basic-group"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 2,
-                  }}
                   aria-label="基础元素"
                 >
                   {basicElements.map((b) => (
@@ -1036,14 +1031,7 @@ export function App() {
 
                 <span className="dock-sep hide-mobile" aria-hidden="true" />
 
-                <div
-                  className="dock-history-group"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 2,
-                  }}
-                >
+                <div className="dock-history-group">
                   <button
                     type="button"
                     className="dock-icon-btn"
