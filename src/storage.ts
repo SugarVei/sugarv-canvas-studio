@@ -1,10 +1,10 @@
-import type { Project } from "./model";
+import { normalizeProject, type Project } from "./model";
 
 const DATABASE = "sugarv-canvas-studio";
 const STORE = "drafts";
 const KEY = "working-document";
 const BACKUP_KEY = "sugarv-canvas-studio:working-document";
-type Draft = { version: 1; saved: number; project: Project };
+type Draft = { version: 1 | 2; saved: number; project: Project };
 
 let connection: Promise<IDBDatabase> | undefined;
 let lastTimestamp = 0;
@@ -42,12 +42,14 @@ function readBackup(): Draft | undefined {
 }
 
 function validDraft(value: Draft | undefined): value is Draft {
+  if (!value || (value.version !== 1 && value.version !== 2)) return false;
+  if (!Number.isFinite(value.saved) || !value.project) return false;
+  const p = value.project;
+  if (Array.isArray(p.screens) && p.screens.length > 0) return true;
   return (
-    value?.version === 1 &&
-    Number.isFinite(value.saved) &&
-    Array.isArray(value.project?.items) &&
-    Number.isFinite(value.project?.pages?.desktop?.w) &&
-    Number.isFinite(value.project?.pages?.mobile?.w)
+    Array.isArray(p.items) &&
+    Number.isFinite(p.pages?.desktop?.w) &&
+    Number.isFinite(p.pages?.mobile?.w)
   );
 }
 
@@ -69,7 +71,6 @@ export async function loadDraft(): Promise<Project | null> {
       request.onerror = () => reject(request.error);
     });
   } catch (error) {
-    // A backup can recover the page when private mode or a browser policy disables IndexedDB.
     const accessDenied =
       typeof indexedDB === "undefined" ||
       (error instanceof DOMException &&
@@ -83,14 +84,14 @@ export async function loadDraft(): Promise<Project | null> {
     .sort((a, b) => b.saved - a.saved);
   const latest = drafts[0];
   if (latest) lastTimestamp = Math.max(lastTimestamp, latest.saved);
-  return latest?.project ?? null;
+  return latest?.project
+    ? normalizeProject(latest.project as Project & Record<string, unknown>)
+    : null;
 }
 
-// Transactions open in invocation order, including calls made while open() is pending.
-// Each promise settles only when its transaction commits or a fallback write finishes.
 export async function saveDraft(project: Project): Promise<void> {
   lastTimestamp = Math.max(Date.now(), lastTimestamp + 1);
-  const draft: Draft = { version: 1, saved: lastTimestamp, project };
+  const draft: Draft = { version: 2, saved: lastTimestamp, project };
   try {
     const db = await database();
     await new Promise<void>((resolve, reject) => {

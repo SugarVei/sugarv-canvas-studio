@@ -2,7 +2,7 @@
 
 SugarV Canvas 是一个网页设计工作台。把交互组件、文字和自己的图片拖进画布，自由摆放、叠放，分别调整桌面和手机布局，再导出可独立打开的 HTML。
 
-[打开在线工作台](https://works.sugarv.mom/sugarv-canvas/) · [浏览 SugarV 组件库](https://sugarvei.github.io/sugarv-library/)
+[打开在线工作台](https://works.sugarv.mom/sugarv-canvas/) · [下载源码 ZIP](https://github.com/SugarVei/sugarv-canvas-studio/archive/refs/heads/main.zip) · [浏览 SugarV 组件库](https://sugarvei.github.io/sugarv-library/)
 
 ## 使用
 

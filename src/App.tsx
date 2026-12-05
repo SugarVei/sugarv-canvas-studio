@@ -8,43 +8,54 @@ import {
 import {
   Check,
   ChevronDown,
-  CloudCheck,
-  CloudOff,
   Code2,
   Eye,
   FilePlus2,
+  Layers,
   LayoutTemplate,
   LoaderCircle,
+  Maximize,
+  Minus,
   Monitor,
-  PanelLeft,
-  PanelRight,
   Pencil,
+  Plus,
   Redo2,
+  RotateCcw,
   Save,
+  Shapes,
+  SlidersHorizontal,
   Smartphone,
   Undo2,
   X,
 } from "lucide-react";
-import { Stage } from "./Stage";
+import { Stage, type StageControls, type StageZoomInfo } from "./Stage";
 import { Inspector } from "./Inspector";
-import { Palette } from "./Palette";
+import { Palette, basicElements, beginCanvasItemDrag } from "./Palette";
 import { exampleProject } from "./example";
 import { downloadPage } from "./export";
 import {
   createItem,
   createProject,
+  createScreen,
   newId,
+  nextScreenPos,
+  syncProjectCompat,
   type CanvasItem,
   type Device,
+  type FlowLink,
   type ItemKind,
+  type PageScreen,
+  type Point,
   type Rect,
 } from "./model";
 import { useProject } from "./useProject";
+import { useFloatingCards } from "./useFloatingCard";
 import "./app.css";
 
 type Upload =
-  | { type: "add"; device: Device; x?: number; y?: number }
-  | { type: "replace"; id: string; slot?: number };
+  | { type: "add"; screenId: string; device: Device; x?: number; y?: number }
+  | { type: "replace"; screenId: string; id: string; slot?: number };
+
 function readImage(file: File) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -53,6 +64,7 @@ function readImage(file: File) {
     reader.readAsDataURL(file);
   });
 }
+
 const titleOf = (s: string) => s.trim() || "未命名网页";
 
 export function App() {
@@ -68,37 +80,84 @@ export function App() {
     canUndo,
     canRedo,
   } = useProject();
+
+  const cards = useFloatingCards();
+
   const [device, setDevice] = useState<Device>(() =>
-      window.matchMedia("(max-width: 680px)").matches ? "mobile" : "desktop",
-    ),
-    [selectedId, select] = useState<string | null>(null);
-  const [preview, setPreview] = useState(false),
-    [menu, setMenu] = useState(false),
-    [drawer, setDrawer] = useState<"library" | "inspector" | null>(null);
-  const [confirm, setConfirm] = useState<"blank" | "example" | null>(null),
-    [exporting, setExporting] = useState(false);
+    window.matchMedia("(max-width: 680px)").matches ? "mobile" : "desktop",
+  );
+  const [activeScreenId, setActiveScreenId] = useState<string>("");
+  const [selectedId, select] = useState<string | null>(null);
+  const [selectedLinkId, setSelectedLinkId] = useState<string | null>(null);
+  const [preview, setPreview] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [confirm, setConfirm] = useState<"blank" | "example" | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState("");
+
+  // Dual floating card states
+  const [leftOpen, setLeftOpen] = useState(() => !cards.isNarrow);
+  const [rightOpen, setRightOpen] = useState(() => !cards.isNarrow);
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [leftTab, setLeftTab] = useState<"components" | "layers">("components");
+
+  // Stage camera & zoom bridge
+  const stageControlsRef = useRef<StageControls | null>(null);
+  const [zoomInfo, setZoomInfo] = useState<StageZoomInfo>({
+    scale: 0.5,
+    canZoomOut: true,
+    canZoomIn: true,
+  });
+
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const menuBox = useRef<HTMLDivElement>(null),
-    picker = useRef<HTMLInputElement>(null),
-    upload = useRef<Upload | null>(null);
+  const menuBox = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const upload = useRef<Upload | null>(null);
   const latest = useRef(doc);
   latest.current = doc;
-  const selected = doc.items.find((x) => x.id === selectedId);
+
+  const activeScreen =
+    doc.screens.find((s) => s.id === activeScreenId) ?? doc.screens[0];
+  const currentScreenId = activeScreen.id;
+
+  useEffect(() => {
+    if (activeScreenId !== currentScreenId) {
+      setActiveScreenId(currentScreenId);
+    }
+  }, [activeScreenId, currentScreenId]);
+
+  const selected = activeScreen.items.find((x) => x.id === selectedId);
+  const selectedLink = doc.links.find((l) => l.id === selectedLinkId);
+
   useEffect(() => {
     if (selectedId && !selected) select(null);
   }, [selectedId, selected]);
+
+  useEffect(() => {
+    if (selectedLinkId && !selectedLink) setSelectedLinkId(null);
+  }, [selectedLinkId, selectedLink]);
+
+  useEffect(() => {
+    if (cards.isNarrow) {
+      setLeftOpen(false);
+      setRightOpen(false);
+    }
+  }, [cards.isNarrow]);
+
   const message = useCallback((s: string) => {
     setNotice(s);
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setNotice(""), 3000);
+    timer.current = setTimeout(() => setNotice(""), 2800);
   }, []);
+
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
     },
     [],
   );
+
   useEffect(() => {
     if (!menu) return;
     const fn = (e: PointerEvent) => {
@@ -107,35 +166,104 @@ export function App() {
     document.addEventListener("pointerdown", fn);
     return () => document.removeEventListener("pointerdown", fn);
   }, [menu]);
-  const selectItem = (id: string | null) => select(id);
-  const setFrame = (id: string, rect: Rect) =>
-    change((d) => ({
-      ...d,
-      items: d.items.map((i) =>
-        i.id === id ? { ...i, frames: { ...i.frames, [device]: rect } } : i,
-      ),
+
+  const updateScreen = useCallback(
+    (screenId: string, updater: (s: PageScreen) => PageScreen) => {
+      change((d) =>
+        syncProjectCompat({
+          ...d,
+          screens: d.screens.map((s) => (s.id === screenId ? updater(s) : s)),
+        }),
+      );
+    },
+    [change],
+  );
+
+  const handleSelectScreen = useCallback(
+    (screenId: string, shouldFocus = false) => {
+      setActiveScreenId(screenId);
+      setSelectedLinkId(null);
+      if (shouldFocus) {
+        select(null);
+        window.setTimeout(
+          () => stageControlsRef.current?.focusScreen(screenId),
+          20,
+        );
+      }
+    },
+    [],
+  );
+
+  const handleSelectItem = useCallback(
+    (screenId: string, itemId: string | null) => {
+      setActiveScreenId(screenId);
+      select(itemId);
+      if (itemId) setSelectedLinkId(null);
+    },
+    [],
+  );
+
+  const handleSelectLink = useCallback((linkId: string | null) => {
+    setSelectedLinkId(linkId);
+    if (linkId) {
+      select(null);
+      setRightOpen(true);
+      setRightCollapsed(false);
+    }
+  }, []);
+
+  const setFrame = useCallback(
+    (screenId: string, id: string, rect: Rect) => {
+      updateScreen(screenId, (s) => ({
+        ...s,
+        items: s.items.map((i) =>
+          i.id === id ? { ...i, frames: { ...i.frames, [device]: rect } } : i,
+        ),
+      }));
+    },
+    [device, updateScreen],
+  );
+
+  const moveScreen = useCallback(
+    (screenId: string, pos: Point) => {
+      updateScreen(screenId, (s) => ({ ...s, pos }));
+    },
+    [updateScreen],
+  );
+
+  const patchItem = (patch: Partial<CanvasItem>) => {
+    if (!selectedId) return;
+    updateScreen(currentScreenId, (s) => ({
+      ...s,
+      items: s.items.map((i) => (i.id === selectedId ? { ...i, ...patch } : i)),
     }));
-  const patchItem = (patch: Partial<CanvasItem>) =>
-    change((d) => ({
-      ...d,
-      items: d.items.map((i) => (i.id === selectedId ? { ...i, ...patch } : i)),
-    }));
+  };
+
   const remove = () => {
     if (!selected) return;
-    change((d) => ({
-      ...d,
-      items: d.items.filter((i) => i.id !== selected.id),
-    }));
+    const removedId = selected.id;
+    change((d) =>
+      syncProjectCompat({
+        ...d,
+        screens: d.screens.map((s) =>
+          s.id === currentScreenId
+            ? { ...s, items: s.items.filter((i) => i.id !== removedId) }
+            : s,
+        ),
+        links: d.links.filter((l) => l.fromItemId !== removedId),
+      }),
+    );
     select(null);
   };
+
   const duplicate = () => {
     if (!selected) return;
     const id = newId();
     const offset = (r: Rect) => ({ ...r, x: r.x + 16, y: r.y + 16 });
-    change((d) => {
-      const old = d.items.find((x) => x.id === selected.id);
-      if (!old) return d;
-      const items = [...d.items];
+    updateScreen(currentScreenId, (s) => {
+      const old = s.items.find((x) => x.id === selected.id);
+      if (!old) return s;
+      const items = [...s.items];
       items.splice(items.indexOf(old) + 1, 0, {
         ...old,
         id,
@@ -144,19 +272,146 @@ export function App() {
           mobile: offset(old.frames.mobile),
         },
       });
-      return { ...d, items };
+      return { ...s, items };
     });
     select(id);
   };
+
   const moveLayer = (n: number) =>
-    change((d) => {
-      const index = d.items.findIndex((i) => i.id === selectedId),
+    updateScreen(currentScreenId, (s) => {
+      const index = s.items.findIndex((i) => i.id === selectedId),
         to = index + n;
-      if (index < 0 || to < 0 || to >= d.items.length) return d;
-      const items = [...d.items];
+      if (index < 0 || to < 0 || to >= s.items.length) return s;
+      const items = [...s.items];
       [items[index], items[to]] = [items[to], items[index]];
-      return { ...d, items };
+      return { ...s, items };
     });
+
+  // Multi-page operations
+  const addScreen = () => {
+    const newScreen = createScreen({
+      name: `页面 ${latest.current.screens.length + 1}`,
+      background: "#fffefb",
+      pos: nextScreenPos(latest.current.screens, device),
+      pages: { desktop: { w: 1100, h: 820 }, mobile: { w: 390, h: 760 } },
+    });
+    change((d) =>
+      syncProjectCompat({
+        ...d,
+        screens: [...d.screens, newScreen],
+      }),
+    );
+    setActiveScreenId(newScreen.id);
+    select(null);
+    setSelectedLinkId(null);
+    message(`已新建「${newScreen.name}」，可拖动标题摆位并连线跳转`);
+    window.setTimeout(() => stageControlsRef.current?.fitAll(), 50);
+  };
+
+  const duplicateScreen = () => {
+    const pos = nextScreenPos(latest.current.screens, device);
+    const cloned = createScreen({
+      name: `${activeScreen.name} 副本`,
+      background: activeScreen.background,
+      pos,
+      pages: {
+        desktop: { ...activeScreen.pages.desktop },
+        mobile: { ...activeScreen.pages.mobile },
+      },
+      items: activeScreen.items.map((item) => ({
+        ...item,
+        id: newId(),
+        frames: {
+          desktop: { ...item.frames.desktop },
+          mobile: { ...item.frames.mobile },
+        },
+      })),
+    });
+    change((d) =>
+      syncProjectCompat({
+        ...d,
+        screens: [...d.screens, cloned],
+      }),
+    );
+    setActiveScreenId(cloned.id);
+    select(null);
+    message(`已复制「${cloned.name}」`);
+    window.setTimeout(() => stageControlsRef.current?.fitAll(), 50);
+  };
+
+  const deleteScreen = () => {
+    if (doc.screens.length <= 1) return;
+    const removedId = activeScreen.id;
+    const removedName = activeScreen.name;
+    const remaining = doc.screens.filter((s) => s.id !== removedId);
+    change((d) =>
+      syncProjectCompat({
+        ...d,
+        screens: d.screens.filter((s) => s.id !== removedId),
+        links: d.links.filter(
+          (l) => l.fromPageId !== removedId && l.toPageId !== removedId,
+        ),
+      }),
+    );
+    setActiveScreenId(remaining[0].id);
+    select(null);
+    setSelectedLinkId(null);
+    message(`已删除「${removedName}」`);
+  };
+
+  // Flow link operations
+  const createFlowLink = useCallback(
+    (fromPageId: string, toPageId: string, fromItemId?: string) => {
+      if (fromPageId === toPageId) return;
+      const toScreen = latest.current.screens.find((s) => s.id === toPageId);
+      const id = newId();
+      const newLink: FlowLink = {
+        id,
+        fromPageId,
+        fromItemId,
+        toPageId,
+        label: toScreen ? `跳转至 ${toScreen.name}` : "点击跳转",
+        color: "#c96442",
+      };
+      change((d) => ({
+        ...d,
+        links: [
+          ...d.links.filter(
+            (l) =>
+              !(
+                l.fromPageId === fromPageId &&
+                l.fromItemId === fromItemId &&
+                l.toPageId === toPageId
+              ),
+          ),
+          newLink,
+        ],
+      }));
+      setSelectedLinkId(id);
+      select(null);
+      setRightOpen(true);
+      setRightCollapsed(false);
+      message(`已连接至「${toScreen?.name ?? "目标页"}」，预览时点击即可跳转`);
+    },
+    [change, message],
+  );
+
+  const updateFlowLink = (linkId: string, patch: Partial<FlowLink>) => {
+    change((d) => ({
+      ...d,
+      links: d.links.map((l) => (l.id === linkId ? { ...l, ...patch } : l)),
+    }));
+  };
+
+  const deleteFlowLink = (linkId: string) => {
+    change((d) => ({
+      ...d,
+      links: d.links.filter((l) => l.id !== linkId),
+    }));
+    if (selectedLinkId === linkId) setSelectedLinkId(null);
+    message("已移除跳转连线");
+  };
+
   function askImage(action: Upload) {
     upload.current = action;
     if (picker.current) {
@@ -164,23 +419,30 @@ export function App() {
       picker.current.click();
     }
   }
-  function add(key: string, x?: number, y?: number) {
+
+  function addToScreen(screenId: string, key: string, x?: number, y?: number) {
     if (key === "basic:image") {
-      askImage({ type: "add", device, x, y });
+      askImage({ type: "add", screenId, device, x, y });
       return;
     }
+    const targetScreen =
+      latest.current.screens.find((s) => s.id === screenId) ??
+      latest.current.screens[0];
     const kind = key.startsWith("basic:")
       ? (key.slice(6) as ItemKind)
       : "widget";
-    const i = createItem(kind, device, latest.current, {
+    const i = createItem(kind, device, targetScreen, {
       x,
       y,
       widgetId: kind === "widget" ? key : undefined,
     });
-    change((d) => ({ ...d, items: [...d.items, i] }));
+    updateScreen(targetScreen.id, (s) => ({ ...s, items: [...s.items, i] }));
+    setActiveScreenId(targetScreen.id);
     select(i.id);
-    setDrawer(null);
+    setSelectedLinkId(null);
+    if (cards.isNarrow) setLeftOpen(false);
   }
+
   async function fileSelected(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0],
       action = upload.current;
@@ -193,7 +455,10 @@ export function App() {
       bitmap.src = src;
       await bitmap.decode();
       if (action.type === "add") {
-        const i = createItem("image", action.device, latest.current, {
+        const targetScreen =
+          latest.current.screens.find((s) => s.id === action.screenId) ??
+          latest.current.screens[0];
+        const i = createItem("image", action.device, targetScreen, {
           src,
           x: action.x,
           y: action.y,
@@ -204,20 +469,21 @@ export function App() {
           if (ratio > 0) {
             const h = Math.max(
               12,
-              Math.min(latest.current.pages[d].h, r.w / ratio),
+              Math.min(targetScreen.pages[d].h, r.w / ratio),
             );
             r.h = Math.round(h);
             r.w = Math.max(12, Math.round(h * ratio));
-            r.w = Math.min(r.w, latest.current.pages[d].w);
+            r.w = Math.min(r.w, targetScreen.pages[d].w);
           }
         }
-        change((d) => ({ ...d, items: [...d.items, i] }));
+        updateScreen(targetScreen.id, (s) => ({ ...s, items: [...s.items, i] }));
+        setActiveScreenId(targetScreen.id);
         select(i.id);
-        setDrawer(null);
+        if (cards.isNarrow) setLeftOpen(false);
       } else {
-        change((d) => ({
-          ...d,
-          items: d.items.map((i) => {
+        updateScreen(action.screenId, (s) => ({
+          ...s,
+          items: s.items.map((i) => {
             if (i.id !== action.id) return i;
             if (action.slot === undefined) return { ...i, src };
             const images = [...(i.images ?? [])];
@@ -230,6 +496,7 @@ export function App() {
       message("无法读取这张图片，请选择浏览器支持的图片文件。");
     }
   }
+
   async function saveNow() {
     message(
       (await save())
@@ -237,32 +504,63 @@ export function App() {
         : "保存失败，请检查浏览器存储空间。",
     );
   }
+
   async function exportNow() {
     setExporting(true);
     try {
       await downloadPage({ ...doc, name: titleOf(doc.name) });
-      message("已导出独立网页");
+      message("已导出多页面独立网页");
     } catch {
       message("导出失败，请重试。");
     } finally {
       setExporting(false);
     }
   }
+
   function switchPreview() {
-    setPreview(!preview);
+    setPreview((p) => !p);
     setMenu(false);
-    setDrawer(null);
   }
+
   function applyProject(kind: "blank" | "example") {
-    change(() => (kind === "blank" ? createProject() : exampleProject()));
+    const next = kind === "blank" ? createProject() : exampleProject();
+    change(() => next);
+    setActiveScreenId(next.screens[0].id);
     select(null);
+    setSelectedLinkId(null);
     setDevice(
       window.matchMedia("(max-width: 680px)").matches ? "mobile" : "desktop",
     );
-    setDrawer(null);
     setConfirm(null);
     setMenu(false);
+    if (cards.isNarrow) {
+      setLeftOpen(false);
+      setRightOpen(false);
+    }
+    window.setTimeout(() => stageControlsRef.current?.fitAll(), 60);
   }
+
+  function toggleLeftMode(target: "components" | "layers") {
+    if (leftOpen && leftTab === target && !leftCollapsed) {
+      setLeftOpen(false);
+    } else {
+      setLeftTab(target);
+      setLeftOpen(true);
+      setLeftCollapsed(false);
+      if (cards.isNarrow) setRightOpen(false);
+    }
+  }
+
+  function toggleRightCard() {
+    if (rightOpen && !rightCollapsed) {
+      setRightOpen(false);
+    } else {
+      setRightOpen(true);
+      setRightCollapsed(false);
+      if (cards.isNarrow) setLeftOpen(false);
+    }
+  }
+
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.defaultPrevented || e.isComposing) return;
@@ -279,10 +577,16 @@ export function App() {
       }
       if (k === "escape") {
         setMenu(false);
-        setDrawer(null);
         setConfirm(null);
+        if (cards.isNarrow) {
+          setLeftOpen(false);
+          setRightOpen(false);
+        }
         if (preview) setPreview(false);
-        else if (!typing) select(null);
+        else if (!typing) {
+          select(null);
+          setSelectedLinkId(null);
+        }
         return;
       }
       if (typing || preview || confirm) return;
@@ -300,7 +604,10 @@ export function App() {
         duplicate();
       }
       if (k === "delete" || k === "backspace") {
-        if (selected) {
+        if (selectedLinkId) {
+          e.preventDefault();
+          deleteFlowLink(selectedLinkId);
+        } else if (selected) {
           e.preventDefault();
           remove();
         }
@@ -309,95 +616,157 @@ export function App() {
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   });
+
   const saveText =
     status === "saved"
-      ? "草稿已保存"
+      ? "已保存"
       : status === "saving"
-        ? "正在保存"
-        : "草稿未保存";
-  const StatusIcon =
-    status === "error"
-      ? CloudOff
-      : status === "saving"
-        ? LoaderCircle
-        : CloudCheck;
+        ? "保存中"
+        : "未保存";
+
+  const safeInsetLeft =
+    !cards.isNarrow && leftOpen && !leftCollapsed ? cards.leftCard.width + 20 : 0;
+  const safeInsetRight =
+    !cards.isNarrow && rightOpen && !rightCollapsed ? cards.rightCard.width + 20 : 0;
+
+  const narrowDrawerOpen = cards.isNarrow && (leftOpen || rightOpen);
+
   return (
     <div className={"studio" + (preview ? " preview-mode" : "")}>
-      <header className="topbar">
-        <div className="brand">
-          <span className="brand-icon" aria-hidden="true">
-            <i />
-            <b />
+      {/* Top 3 Detached Frosted-Glass Capsules */}
+      <header className="topbar-floating">
+        <div className="glass-capsule capsule-left">
+          <div className="brand">
+            <span className="brand-mark" aria-hidden="true">
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.15"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+                <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+                <path d="M14 6.5h4.5a2 2 0 0 1 2 2V11" />
+                <path d="M10 17.5H5.5a2 2 0 0 1-2-2V13" />
+              </svg>
+            </span>
+            <span>
+              SugarV <em>Canvas</em>
+            </span>
+          </div>
+          <span className="crumb-line" aria-hidden="true">
+            /
           </span>
-          <span>
-            SugarV <em>Canvas</em>
-          </span>
-        </div>
-        <span className="crumb-line" aria-hidden="true">
-          /
-        </span>
-        <div className="doc-menu" ref={menuBox}>
+          <div className="doc-menu" ref={menuBox}>
+            <button
+              type="button"
+              className="doc-name"
+              onClick={() => setMenu(!menu)}
+              aria-expanded={menu}
+              title="项目菜单"
+            >
+              <span>{titleOf(doc.name)}</span>
+              <ChevronDown size={13.5} />
+            </button>
+            {menu && (
+              <div className="menu project-menu">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenu(false);
+                    setPreview(false);
+                    select(null);
+                    setSelectedLinkId(null);
+                    setRightOpen(true);
+                    setRightCollapsed(false);
+                    if (cards.isNarrow) setLeftOpen(false);
+                    setTimeout(() => {
+                      const el = document.querySelector<HTMLInputElement>(
+                        '[aria-label="项目名称"]',
+                      );
+                      el?.focus();
+                      el?.select();
+                    }, 60);
+                  }}
+                >
+                  <Pencil />
+                  重命名项目
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenu(false);
+                    addScreen();
+                  }}
+                >
+                  <Plus />
+                  添加新页面
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenu(false);
+                    setConfirm("blank");
+                  }}
+                >
+                  <FilePlus2 />
+                  新建空白画布
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenu(false);
+                    setConfirm("example");
+                  }}
+                >
+                  <LayoutTemplate />
+                  打开多页摄影示例
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenu(false);
+                    void saveNow();
+                  }}
+                >
+                  <Save />
+                  保存草稿
+                </button>
+              </div>
+            )}
+          </div>
           <button
-            className="doc-name"
-            onClick={() => setMenu(!menu)}
-            aria-expanded={menu}
-            title="项目菜单"
+            type="button"
+            className={
+              "save-dot-btn" +
+              (status === "error"
+                ? " error"
+                : status === "saving"
+                  ? " saving"
+                  : "")
+            }
+            title={`共 ${doc.screens.length} 页 · 草稿${saveText} · 点击立即保存 (Ctrl+S)`}
+            aria-label={`草稿${saveText}，点击立即保存`}
+            onClick={saveNow}
           >
-            <span>{titleOf(doc.name)}</span>
-            <ChevronDown size={14} />
+            {status === "saving" ? (
+              <LoaderCircle size={12} className="spin" />
+            ) : (
+              <span className="save-dot" aria-hidden="true" />
+            )}
+            <span className="save-dot-label">
+              {doc.screens.length}页 · {saveText}
+            </span>
           </button>
-          {menu && (
-            <div className="menu project-menu">
-              <button
-                onClick={() => {
-                  setMenu(false);
-                  setPreview(false);
-                  select(null);
-                  setDrawer("inspector");
-                  setTimeout(() => {
-                    const el = document.querySelector<HTMLInputElement>(
-                      '[aria-label="页面名称"]',
-                    );
-                    el?.focus();
-                    el?.select();
-                  }, 50);
-                }}
-              >
-                <Pencil />
-                重命名
-              </button>
-              <button
-                onClick={() => {
-                  setMenu(false);
-                  setConfirm("blank");
-                }}
-              >
-                <FilePlus2 />
-                新建空白画布
-              </button>
-              <button
-                onClick={() => {
-                  setMenu(false);
-                  setConfirm("example");
-                }}
-              >
-                <LayoutTemplate />
-                打开摄影示例
-              </button>
-              <button
-                onClick={() => {
-                  setMenu(false);
-                  void saveNow();
-                }}
-              >
-                <Save />
-                保存草稿
-              </button>
-            </div>
-          )}
         </div>
-        <div className="device-toggle" aria-label="布局视图">
+
+        <div className="glass-capsule capsule-center" aria-label="布局视图">
           <button
+            type="button"
             aria-label="桌面"
             className={device === "desktop" ? "current" : ""}
             onClick={() => setDevice("desktop")}
@@ -407,6 +776,7 @@ export function App() {
             <span>桌面</span>
           </button>
           <button
+            type="button"
             aria-label="手机"
             className={device === "mobile" ? "current" : ""}
             onClick={() => setDevice("mobile")}
@@ -416,30 +786,10 @@ export function App() {
             <span>手机</span>
           </button>
         </div>
-        <div className="toolbar-right">
-          {!preview && (
-            <div className="history-tools">
-              <button
-                className="icon-btn"
-                aria-label="撤销"
-                title="撤销 (Ctrl+Z)"
-                disabled={!canUndo}
-                onClick={undo}
-              >
-                <Undo2 />
-              </button>
-              <button
-                className="icon-btn"
-                aria-label="重做"
-                title="重做 (Ctrl+Shift+Z)"
-                disabled={!canRedo}
-                onClick={redo}
-              >
-                <Redo2 />
-              </button>
-            </div>
-          )}
+
+        <div className="glass-capsule capsule-right">
           <button
+            type="button"
             className={"preview-btn" + (preview ? " is-preview" : "")}
             onClick={switchPreview}
           >
@@ -447,6 +797,7 @@ export function App() {
             <span>{preview ? "退出预览" : "预览"}</span>
           </button>
           <button
+            type="button"
             className="export-btn"
             onClick={exportNow}
             disabled={exporting || !ready}
@@ -456,74 +807,269 @@ export function App() {
           </button>
         </div>
       </header>
+
+      {/* Infinite Multi-Page Canvas Workspace + Resizable Draggable Dual Cards */}
       {ready ? (
         <main className="workspace">
-          {!preview && (
-            <>
-              <div className="mobile-bar">
-                <button
-                  onClick={() =>
-                    setDrawer(drawer === "library" ? null : "library")
-                  }
-                >
-                  <PanelLeft />
-                  组件与图层
-                </button>
-                <button
-                  onClick={() =>
-                    setDrawer(drawer === "inspector" ? null : "inspector")
-                  }
-                >
-                  <PanelRight />
-                  属性
-                </button>
-              </div>
-              {drawer && (
-                <button
-                  className="drawer-shade"
-                  aria-label="关闭面板"
-                  onClick={() => setDrawer(null)}
-                />
-              )}
-              <Palette
-                doc={doc}
-                selectedId={selectedId}
-                onSelect={(id) => {
-                  select(id);
-                  setDrawer(null);
-                }}
-                onAdd={add}
-                open={drawer === "library"}
-                onClose={() => setDrawer(null)}
-              />
-            </>
-          )}
           <Stage
             doc={doc}
             device={device}
             preview={preview}
+            activeScreenId={currentScreenId}
             selectedId={selectedId}
-            onSelect={selectItem}
+            selectedLinkId={selectedLinkId}
+            safeInsetLeft={safeInsetLeft}
+            safeInsetRight={safeInsetRight}
+            controlsRef={stageControlsRef}
+            onZoomInfo={setZoomInfo}
+            onSelectScreen={handleSelectScreen}
+            onSelectItem={handleSelectItem}
+            onSelectLink={handleSelectLink}
             onFrame={setFrame}
-            onDropItem={add}
+            onMoveScreen={moveScreen}
+            onDropItem={addToScreen}
+            onCreateLink={createFlowLink}
+            onPreviewNavigate={(name) => message(`已跳转至「${name}」`)}
           />
+
           {!preview && (
-            <Inspector
-              doc={doc}
-              item={selected}
-              device={device}
-              open={drawer === "inspector"}
-              onClose={() => setDrawer(null)}
-              onProject={(patch) => change((d) => ({ ...d, ...patch }))}
-              onItem={patchItem}
-              onFrame={(r) => selected && setFrame(selected.id, r)}
-              onCopy={duplicate}
-              onDelete={remove}
-              onMove={moveLayer}
-              onImage={(slot) =>
-                selected && askImage({ type: "replace", id: selected.id, slot })
-              }
-            />
+            <>
+              {narrowDrawerOpen && (
+                <button
+                  type="button"
+                  className="drawer-shade"
+                  aria-label="关闭面板"
+                  onClick={() => {
+                    setLeftOpen(false);
+                    setRightOpen(false);
+                  }}
+                />
+              )}
+
+              <Palette
+                doc={doc}
+                activeScreen={activeScreen}
+                selectedId={selectedId}
+                tab={leftTab}
+                onTabChange={setLeftTab}
+                onSelectScreen={handleSelectScreen}
+                onAddScreen={addScreen}
+                onSelect={(id) => {
+                  select(id);
+                  setSelectedLinkId(null);
+                  if (cards.isNarrow) setLeftOpen(false);
+                }}
+                onAdd={(key) => addToScreen(currentScreenId, key)}
+                open={leftOpen}
+                collapsed={leftCollapsed}
+                onToggleCollapse={() => setLeftCollapsed((c) => !c)}
+                onClose={() => setLeftOpen(false)}
+                card={cards.leftCard}
+              />
+
+              <Inspector
+                doc={doc}
+                screen={activeScreen}
+                item={selected}
+                selectedLink={selectedLink}
+                device={device}
+                open={rightOpen}
+                collapsed={rightCollapsed}
+                onToggleCollapse={() => setRightCollapsed((c) => !c)}
+                onClose={() => setRightOpen(false)}
+                onProject={(patch) => change((d) => ({ ...d, ...patch }))}
+                onScreen={(patch) =>
+                  updateScreen(currentScreenId, (s) => ({ ...s, ...patch }))
+                }
+                onDuplicateScreen={duplicateScreen}
+                onDeleteScreen={deleteScreen}
+                onItem={patchItem}
+                onFrame={(r) => selected && setFrame(currentScreenId, selected.id, r)}
+                onCopy={duplicate}
+                onDelete={remove}
+                onMove={moveLayer}
+                onImage={(slot) =>
+                  selected &&
+                  askImage({
+                    type: "replace",
+                    screenId: currentScreenId,
+                    id: selected.id,
+                    slot,
+                  })
+                }
+                onAddLink={(toPageId) =>
+                  selected && createFlowLink(currentScreenId, toPageId, selected.id)
+                }
+                onUpdateLink={updateFlowLink}
+                onDeleteLink={deleteFlowLink}
+                card={cards.rightCard}
+              />
+
+              {/* Bottom Center macOS Floating Tool Dock */}
+              <nav className="floating-dock" aria-label="快捷工具坞">
+                <button
+                  type="button"
+                  className={
+                    "dock-pill" +
+                    (leftOpen && leftTab === "components"
+                      ? " is-accent-active"
+                      : "")
+                  }
+                  aria-pressed={leftOpen && leftTab === "components"}
+                  onClick={() => toggleLeftMode("components")}
+                >
+                  <Shapes />
+                  <span>组件库</span>
+                </button>
+                <button
+                  type="button"
+                  className={
+                    "dock-pill" +
+                    (leftOpen && leftTab === "layers" ? " is-ink-active" : "")
+                  }
+                  aria-pressed={leftOpen && leftTab === "layers"}
+                  onClick={() => toggleLeftMode("layers")}
+                >
+                  <Layers />
+                  <span>页面</span>
+                </button>
+                <button
+                  type="button"
+                  className="dock-pill"
+                  title="在无边画布上新增一个网页画板"
+                  onClick={addScreen}
+                >
+                  <Plus />
+                  <span>新页面</span>
+                </button>
+
+                <span className="dock-sep hide-mobile" aria-hidden="true" />
+
+                <div
+                  className="dock-basic-group"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 2,
+                  }}
+                  aria-label="基础元素"
+                >
+                  {basicElements.map((b) => (
+                    <button
+                      type="button"
+                      key={b.key}
+                      className="dock-icon-btn basic-dock-btn"
+                      title={`添加${b.name}（点击或拖入任意页面）`}
+                      aria-label={"添加" + b.name}
+                      draggable
+                      onDragStart={(e) =>
+                        beginCanvasItemDrag(e, "basic:" + b.key)
+                      }
+                      onClick={() => addToScreen(currentScreenId, "basic:" + b.key)}
+                    >
+                      <b.icon />
+                    </button>
+                  ))}
+                </div>
+
+                <span className="dock-sep" aria-hidden="true" />
+
+                <button
+                  type="button"
+                  className={"dock-pill" + (rightOpen ? " is-ink-active" : "")}
+                  aria-pressed={rightOpen}
+                  onClick={toggleRightCard}
+                >
+                  <SlidersHorizontal />
+                  <span>属性</span>
+                </button>
+
+                {cards.hasMoved && (
+                  <button
+                    type="button"
+                    className="dock-pill is-reset"
+                    title="复位左右悬浮卡片的默认位置与尺寸"
+                    onClick={() => {
+                      cards.resetPositions();
+                      setLeftOpen(true);
+                      setRightOpen(true);
+                      setLeftCollapsed(false);
+                      setRightCollapsed(false);
+                      message("已复位双卡位置与尺寸");
+                    }}
+                  >
+                    <RotateCcw />
+                    <span>复位</span>
+                  </button>
+                )}
+
+                <span className="dock-sep hide-mobile" aria-hidden="true" />
+
+                <div
+                  className="dock-history-group"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 2,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="dock-icon-btn"
+                    aria-label="撤销"
+                    title="撤销 (Ctrl+Z)"
+                    disabled={!canUndo}
+                    onClick={undo}
+                  >
+                    <Undo2 />
+                  </button>
+                  <button
+                    type="button"
+                    className="dock-icon-btn"
+                    aria-label="重做"
+                    title="重做 (Ctrl+Shift+Z)"
+                    disabled={!canRedo}
+                    onClick={redo}
+                  >
+                    <Redo2 />
+                  </button>
+                </div>
+
+                <span className="dock-sep hide-mobile" aria-hidden="true" />
+
+                <div className="dock-zoom" role="toolbar" aria-label="画布缩放">
+                  <button
+                    type="button"
+                    onClick={() => stageControlsRef.current?.stepZoom(-1)}
+                    aria-label="缩小画布"
+                    title="缩小"
+                    disabled={!zoomInfo.canZoomOut}
+                  >
+                    <Minus size={14} />
+                  </button>
+                  <output aria-label="缩放比例">
+                    {Math.round(zoomInfo.scale * 100)}%
+                  </output>
+                  <button
+                    type="button"
+                    onClick={() => stageControlsRef.current?.stepZoom(1)}
+                    aria-label="放大画布"
+                    title="放大"
+                    disabled={!zoomInfo.canZoomIn}
+                  >
+                    <Plus size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stageControlsRef.current?.fitAll()}
+                    aria-label="适应全部页面"
+                    title="适应全部页面"
+                  >
+                    <Maximize size={13.5} />
+                  </button>
+                </div>
+              </nav>
+            </>
           )}
         </main>
       ) : (
@@ -532,20 +1078,7 @@ export function App() {
           正在打开画布…
         </main>
       )}
-      <footer className="statusbar">
-        <span className="mode-status">
-          <i />
-          {preview ? "预览模式" : "编辑模式"}
-        </span>
-        <button
-          className={"save-state" + (status === "error" ? " error" : "")}
-          title="立即保存 (Ctrl+S)"
-          onClick={saveNow}
-        >
-          <StatusIcon size={14} />
-          {saveText}
-        </button>
-      </footer>
+
       <input
         ref={picker}
         type="file"
@@ -553,12 +1086,14 @@ export function App() {
         hidden
         onChange={fileSelected}
       />
+
       <div className="announcements" aria-live="polite">
         {notice && <div className="toast">{notice}</div>}
         {loadError && !notice && (
           <div className="toast">无法读取本地草稿，请检查浏览器存储权限。</div>
         )}
       </div>
+
       {confirm && (
         <div className="dialog-shade" onClick={() => setConfirm(null)}>
           <section
@@ -569,11 +1104,12 @@ export function App() {
             onClick={(e) => e.stopPropagation()}
           >
             <h2 id="dialog-title">
-              {confirm === "blank" ? "新建空白画布？" : "打开摄影示例？"}
+              {confirm === "blank" ? "新建空白画布？" : "打开多页摄影示例？"}
             </h2>
             <p>当前草稿将被替换。你可以在本次编辑中撤销这一步。</p>
             <div>
               <button
+                type="button"
                 className="preview-btn"
                 autoFocus
                 onClick={() => setConfirm(null)}
@@ -581,6 +1117,7 @@ export function App() {
                 取消
               </button>
               <button
+                type="button"
                 className="export-btn"
                 onClick={() => applyProject(confirm)}
               >

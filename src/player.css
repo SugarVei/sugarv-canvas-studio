@@ -6,11 +6,12 @@ body,
   min-height: 100%;
 }
 body {
-  font-family: Inter, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "PingFang SC", "Microsoft YaHei UI", sans-serif;
 }
 .sv-output {
   min-height: 100vh;
   width: 100%;
+  transition: background-color 0.25s ease;
 }
 .sv-output-bounds {
   position: relative;
@@ -29,4 +30,44 @@ body {
   position: absolute;
   box-sizing: border-box;
   isolation: isolate;
+}
+.sv-output-linked {
+  cursor: pointer;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.sv-output-linked:hover {
+  opacity: 0.86;
+}
+.sv-output-nav {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(255, 254, 251, 0.88);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 6px 24px rgba(20, 20, 19, 0.1), 0 0 0 0.5px rgba(31, 30, 29, 0.1);
+  z-index: 40;
+}
+.sv-output-nav button {
+  border: 0;
+  background: transparent;
+  color: #5c5951;
+  font: 500 12px/1 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  padding: 8px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.sv-output-nav button:hover {
+  color: #1d1d1f;
+  background: rgba(31, 30, 29, 0.06);
+}
+.sv-output-nav button.active {
+  background: #1d1d1f;
+  color: #faf9f5;
 }
