@@ -445,6 +445,7 @@ export function MagneticSelect({
           <motion.button
             key={i}
             className="mag-chip"
+            data-flow-control={NAMES[i]}
             role="radio"
             aria-checked={on}
             aria-label={NAMES[i]}

@@ -11,6 +11,7 @@
     U+2215, U+FEFF, U+FFFD;
 }
 .sv-page-text,
+.sv-page-button,
 .sv-page-input {
   font-family:
     Inter, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
@@ -58,4 +59,31 @@
 .sv-page-input:focus-visible {
   outline: 2px solid #5572bb;
   outline-offset: -2px;
+}
+.sv-page-button {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 0.85em;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #303c35;
+  color: #fff;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.sv-page-button:hover {
+  background: #405448;
+}
+.sv-page-button:active {
+  background: #242f29;
+}
+.sv-page-button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
 }

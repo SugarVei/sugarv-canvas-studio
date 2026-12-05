@@ -491,6 +491,7 @@ export function StepPlayer({
                 <button
                   key={i}
                   className="spl-dot"
+                  data-flow-control={`step-${i + 1}`}
                   aria-label={`Step ${i + 1}`}
                   aria-current={i === at ? "step" : undefined}
                   onClick={() => pick(i)}

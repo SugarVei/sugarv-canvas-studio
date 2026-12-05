@@ -86,24 +86,37 @@ export function exampleProject(): Project {
     { x: 60, y: 248, w: 980, h: 42 },
     { x: 24, y: 167, w: 342, h: 61 },
   );
-  const homePhotoId = put(
+  put(
     homeItems,
     "image",
     { src: photo },
     { x: 58, y: 318, w: 984, h: 386 },
     { x: 24, y: 245, w: 342, h: 325 },
   );
-  const homeStoryLinkId = put(
+  put(
     homeItems,
     "text",
     {
-      text: "图 01　山谷里的小屋，夏日。　阅读详情 →",
+      text: "图 01　山谷里的小屋，夏日。",
       fontSize: 15,
       mobileFontSize: 12,
-      color: "#c96442",
+      color: "#5d6059",
     },
-    { x: 60, y: 736, w: 480, h: 34 },
+    { x: 60, y: 742, w: 390, h: 34 },
     { x: 24, y: 598, w: 260, h: 32 },
+  );
+  const homeStoryLinkId = put(
+    homeItems,
+    "button",
+    {
+      text: "阅读详情 →",
+      fontSize: 16,
+      mobileFontSize: 14,
+      color: "#ffffff",
+      align: "center",
+    },
+    { x: 744, y: 728, w: 148, h: 46 },
+    { x: 24, y: 654, w: 128, h: 44 },
   );
   put(
     homeItems,
@@ -116,16 +129,17 @@ export function exampleProject(): Project {
   // --- Screen 2: 详情页 · 林间木屋 ---
   const detailBackId = put(
     detailItems,
-    "text",
+    "button",
     {
       text: "← 返回山野影像手记",
       fontFamily: "sans",
       fontSize: 15,
       mobileFontSize: 13,
-      color: "#c96442",
+      color: "#ffffff",
+      align: "center",
     },
-    { x: 58, y: 40, w: 260, h: 30 },
-    { x: 24, y: 28, w: 180, h: 26 },
+    { x: 58, y: 34, w: 186, h: 46 },
+    { x: 24, y: 22, w: 154, h: 44 },
   );
   put(
     detailItems,
@@ -217,14 +231,6 @@ export function exampleProject(): Project {
         fromItemId: homeStoryLinkId,
         toPageId: detailId,
         label: "进入详情页",
-        color: "#c96442",
-      },
-      {
-        id: newId(),
-        fromPageId: homeId,
-        fromItemId: homePhotoId,
-        toPageId: detailId,
-        label: "点击大图查看",
         color: "#c96442",
       },
       {

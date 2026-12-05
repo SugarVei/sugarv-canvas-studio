@@ -250,7 +250,9 @@ export function App() {
             ? { ...s, items: s.items.filter((i) => i.id !== removedId) }
             : s,
         ),
-        links: d.links.filter((l) => l.fromItemId !== removedId),
+        links: d.links.filter(
+          (l) => l.fromPageId !== currentScreenId || l.fromItemId !== removedId,
+        ),
       }),
     );
     select(null);
@@ -288,13 +290,18 @@ export function App() {
     });
 
   // Multi-page operations
-  const addScreen = () => {
-    const newScreen = createScreen({
-      name: `页面 ${latest.current.screens.length + 1}`,
-      background: "#fffefb",
-      pos: nextScreenPos(latest.current.screens, device),
-      pages: { desktop: { w: 1100, h: 820 }, mobile: { w: 390, h: 760 } },
+  const makeNextScreen = () => {
+    const screens = latest.current.screens;
+    let number = screens.length + 1;
+    while (screens.some((s) => s.name === `页面 ${number}`)) number++;
+    return createScreen({
+      name: `页面 ${number}`,
+      pos: nextScreenPos(screens, device),
     });
+  };
+
+  const addScreen = () => {
+    const newScreen = makeNextScreen();
     change((d) =>
       syncProjectCompat({
         ...d,
@@ -360,41 +367,65 @@ export function App() {
   };
 
   // Flow link operations
+  const setFlowTarget = useCallback((
+    fromPageId: string,
+    fromItemId: string | undefined,
+    fromControl: string | undefined,
+    target: PageScreen | undefined,
+    addTarget = false,
+  ) => {
+    // Page-to-page wires may branch. Each element or nested button has one target.
+    const matches = (link: FlowLink) =>
+      link.fromPageId === fromPageId && link.fromItemId === fromItemId &&
+      link.fromControl === fromControl && (fromItemId !== undefined || link.toPageId === target?.id);
+    const id = latest.current.links.find(matches)?.id ?? newId();
+    change((d) => {
+      const previous = d.links.find(matches);
+      const links = d.links.filter((link) => !matches(link));
+      if (!target && !previous) return d;
+      if (target) {
+        const oldName = d.screens.find((s) => s.id === previous?.toPageId)?.name;
+        const defaultLabel = previous?.label === undefined || previous.label === `跳转至 ${oldName}`;
+        links.push({
+          id, fromPageId, fromItemId, fromControl, toPageId: target.id,
+          label: defaultLabel ? `跳转至 ${target.name}` : previous.label,
+          color: previous?.color ?? "#c96442",
+        });
+      }
+      return syncProjectCompat({
+        ...d, links, screens: addTarget && target ? [...d.screens, target] : d.screens,
+      });
+    });
+    return id;
+  }, [change]);
+
   const createFlowLink = useCallback(
     (fromPageId: string, toPageId: string, fromItemId?: string) => {
       if (fromPageId === toPageId) return;
       const toScreen = latest.current.screens.find((s) => s.id === toPageId);
-      const id = newId();
-      const newLink: FlowLink = {
-        id,
-        fromPageId,
-        fromItemId,
-        toPageId,
-        label: toScreen ? `跳转至 ${toScreen.name}` : "点击跳转",
-        color: "#c96442",
-      };
-      change((d) => ({
-        ...d,
-        links: [
-          ...d.links.filter(
-            (l) =>
-              !(
-                l.fromPageId === fromPageId &&
-                l.fromItemId === fromItemId &&
-                l.toPageId === toPageId
-              ),
-          ),
-          newLink,
-        ],
-      }));
+      if (!toScreen) return;
+      const id = setFlowTarget(fromPageId, fromItemId, undefined, toScreen);
       setSelectedLinkId(id);
       select(null);
       setRightOpen(true);
       setRightCollapsed(false);
-      message(`已连接至「${toScreen?.name ?? "目标页"}」，预览时点击即可跳转`);
+      message(`已连接至「${toScreen.name}」，预览时点击即可跳转`);
     },
-    [change, message],
+    [setFlowTarget, message],
   );
+
+  const setItemTarget = (toPageId: string, fromControl?: string) => {
+    if (!selected) return;
+    const target = doc.screens.find((s) => s.id === toPageId);
+    setFlowTarget(currentScreenId, selected.id, fromControl, target);
+  };
+
+  const createItemTarget = (fromControl?: string) => {
+    if (!selected) return;
+    const target = makeNextScreen();
+    setFlowTarget(currentScreenId, selected.id, fromControl, target, true);
+    message(`已新建并连接至「${target.name}」`);
+  };
 
   const updateFlowLink = (linkId: string, patch: Partial<FlowLink>) => {
     change((d) => ({
@@ -897,9 +928,9 @@ export function App() {
                     slot,
                   })
                 }
-                onAddLink={(toPageId) =>
-                  selected && createFlowLink(currentScreenId, toPageId, selected.id)
-                }
+                onSetTarget={setItemTarget}
+                onCreateTarget={createItemTarget}
+                onEditTarget={(id) => handleSelectScreen(id, true)}
                 onUpdateLink={updateFlowLink}
                 onDeleteLink={deleteFlowLink}
                 card={cards.rightCard}

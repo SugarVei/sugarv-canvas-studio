@@ -338,6 +338,7 @@ export function Picker({
                 <motion.button
                   key={p.id}
                   className="pik-row"
+                  data-flow-control={p.id}
                   role="option"
                   aria-selected={on}
                   data-on={on || undefined}

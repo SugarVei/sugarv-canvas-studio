@@ -306,6 +306,7 @@ export function Swap({
               <button
                 type="button"
                 className="swp-coin"
+                data-flow-control={`coin-${i}`}
                 onClick={() => open(i)}
                 tabIndex={pick === null ? 0 : -1}
                 aria-label={`${coin.name}. Choose another coin`}
@@ -331,7 +332,7 @@ export function Swap({
                     </button>
                   </div>
                   {set.list.map((c) => (
-                    <button key={c.sym} type="button" className="swp-pick-row" onClick={() => choose(c.sym)}>
+                    <button key={c.sym} type="button" className="swp-pick-row" data-flow-control={`pick-${i}-${c.sym}`} onClick={() => choose(c.sym)}>
                       <Logo coin={c} size={24} />
                       <span className="swp-pick-sym">{c.sym}</span>
                       <span className="swp-pick-name">{c.name}</span>

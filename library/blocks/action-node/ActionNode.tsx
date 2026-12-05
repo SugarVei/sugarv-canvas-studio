@@ -717,6 +717,7 @@ export function ActionNode({
             <button
               key={a.id}
               className="nod-act"
+              data-flow-control={a.id}
               type="button"
               aria-label={a.label}
               title={a.label}

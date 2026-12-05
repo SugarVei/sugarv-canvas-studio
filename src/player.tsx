@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { normalizeProject, type Project } from "./model";
 import { Content } from "./Content";
+import { itemNavigation } from "./buttonControls";
 import "./player.css";
 
 function Player({ project }: { project: Project }) {
@@ -27,7 +28,7 @@ function Player({ project }: { project: Project }) {
   useEffect(() => {
     const onHash = () => {
       const hash = window.location.hash.replace(/^#page=/, "");
-      if (screens.some((s) => s.id === hash)) setActiveId(hash);
+      setActiveId(screens.some((s) => s.id === hash) ? hash : screens[0].id);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -74,7 +75,11 @@ function Player({ project }: { project: Project }) {
         >
           {screen.items.map((item) => {
             const { x, y, w, h } = item.frames[device];
-            const itemLink = screenLinks.find((l) => l.fromItemId === item.id);
+            const { whole: itemLink, events } = itemNavigation(
+              item,
+              screenLinks.filter((link) => link.fromItemId === item.id),
+              navigateTo,
+            );
             return (
               <div
                 className={
@@ -84,24 +89,8 @@ function Player({ project }: { project: Project }) {
                 data-item-id={item.id}
                 data-kind={item.kind}
                 style={{ left: x, top: y, width: w, height: h }}
-                role={itemLink ? "link" : undefined}
-                tabIndex={itemLink ? 0 : undefined}
+                {...events}
                 title={itemLink?.label}
-                onClick={
-                  itemLink
-                    ? () => navigateTo(itemLink.toPageId)
-                    : undefined
-                }
-                onKeyDown={
-                  itemLink
-                    ? (e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          navigateTo(itemLink.toPageId);
-                        }
-                      }
-                    : undefined
-                }
               >
                 <Content item={item} device={device} />
               </div>

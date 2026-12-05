@@ -20,6 +20,7 @@ import {
   Smartphone,
 } from "lucide-react";
 import { Content } from "./Content";
+import { itemNavigation } from "./buttonControls";
 import { itemName } from "./model";
 import type {
   CanvasDocument,
@@ -820,20 +821,24 @@ export function Stage({
             >
               {screen.items.map((item) => {
                 const rect = item.frames[device];
-                const link = outgoingLinks.find((l) => l.fromItemId === item.id);
+                const { whole: link, events } = itemNavigation(
+                  item,
+                  outgoingLinks.filter((link) => link.fromItemId === item.id),
+                  navigatePreview,
+                );
                 const targetScreen = link
                   ? doc.screens.find((s) => s.id === link.toPageId)
                   : undefined;
                 return (
                   <div
                     key={item.id}
+                    data-item-id={item.id}
+                    data-kind={item.kind}
                     className={
                       "sv-page-object" + (link ? " sv-preview-linked" : "")
                     }
                     style={atFrame(rect)}
-                    onClick={
-                      link ? () => navigatePreview(link.toPageId) : undefined
-                    }
+                    {...events}
                     title={
                       link && targetScreen
                         ? `点击跳转至「${targetScreen.name}」`

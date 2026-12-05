@@ -711,6 +711,7 @@ function Row({
     <motion.button
       type="button"
       className="chk-row"
+      data-flow-control={`task-${index}-${label}`}
       role="checkbox"
       aria-checked={on}
       data-fell={fell || undefined}

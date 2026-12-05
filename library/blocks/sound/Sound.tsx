@@ -769,6 +769,7 @@ export function Sound({
             style={{ width: side, height: side }}
             onClick={() => { setAt(0); }}
             aria-label="Restart"
+            data-flow-control="restart"
           >
             <SkipBack size={mix(14, 16, p)} strokeWidth={2} />
           </button>
@@ -779,6 +780,7 @@ export function Sound({
             style={{ width: lead, height: lead }}
             onClick={() => { setGoing((v) => !v); }}
             aria-label={going ? "Pause" : "Play"}
+            data-flow-control="playback"
             aria-pressed={going}
           >
             {/* ── FILLED, not drawn ─────────────────────────
@@ -801,6 +803,7 @@ export function Sound({
             style={{ width: side, height: side }}
             onClick={() => { setAt(0); }}
             aria-label="Next"
+            data-flow-control="next"
           >
             <SkipForward size={mix(14, 16, p)} strokeWidth={2} />
           </button>

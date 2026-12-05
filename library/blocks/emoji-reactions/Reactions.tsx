@@ -362,6 +362,7 @@ export function Reactions({
                     type="button"
                     role="menuitem"
                     className="rxn-emo"
+                    data-flow-control={`pick-${m.e}`}
                     aria-label={m.label}
                     initial={{ opacity: 0, y: 8, scale: 0.5, filter: "blur(3px)" }}
                     animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)", transition: { ...quick, delay: 0.02 + i * 0.018 } }}
@@ -400,6 +401,7 @@ export function Reactions({
               layout
               type="button"
               className="rxn-chip"
+              data-flow-control={`reaction-${c.e}`}
               data-emoji={c.e}
               data-mine={c.mine || undefined}
               aria-pressed={c.mine}

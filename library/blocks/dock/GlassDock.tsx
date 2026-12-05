@@ -169,6 +169,7 @@ export function GlassDock({
           <button
             key={key}
             className="gdock-item"
+            data-flow-control={key}
             aria-label={label}
             aria-current={active === key ? "page" : undefined}
             data-near={d <= 1 ? d : undefined}

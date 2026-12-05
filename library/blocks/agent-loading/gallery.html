@@ -779,7 +779,29 @@ document.addEventListener('click', event => {
     event.stopImmediatePropagation();
   }
 }, true);
-function onActivate(button, action) {
+let flowPort;
+let nextRequest = 0;
+const pendingActions = new Map();
+window.addEventListener('message', event => {
+  if (event.source !== parent || parent === window || event.data !== 'sugarv-gallery-controls' || event.ports.length !== 1) return;
+  flowPort?.close();
+  flowPort = event.ports[0];
+  flowPort.onmessage = ({data}) => {
+    if (typeof data?.handled !== 'boolean') return;
+    const action = pendingActions.get(data.request);
+    if (!action) return;
+    pendingActions.delete(data.request);
+    if (!data.handled) action();
+  };
+});
+function onActivate(button, control, action) {
+  function activate() {
+    if (button.classList.contains('tile') && performance.now() < suppressClickUntil) return;
+    if (!flowPort) { action(); return; }
+    const request = ++nextRequest;
+    pendingActions.set(request, action);
+    flowPort.postMessage({request, control});
+  }
   let start = null, handledTouch = false;
   button.addEventListener('pointerdown', event => {
     handledTouch = false;
@@ -793,12 +815,12 @@ function onActivate(button, action) {
     start = null; handledTouch = true;
     if (tapped) {
       completedTouch = { x: event.clientX, y: event.clientY, time: performance.now() };
-      action();
+      activate();
     }
   });
   button.addEventListener('click', event => {
     if (handledTouch && event.detail > 0) { handledTouch = false; return; }
-    action();
+    activate();
   });
 }
 
@@ -820,10 +842,9 @@ const tiles = reel.map(([id, label, interval, phase], i) => {
   dotButton.type = 'button'; dotButton.className = 'dot-button';
   dotButton.title = label;
   dotButton.setAttribute('aria-label', '查看 ' + label);
-  onActivate(dotButton, () => select(i));
+  onActivate(dotButton, 'dot:' + id, () => select(i));
   dots.append(dotButton);
-  onActivate(element, () => {
-    if (performance.now() < suppressClickUntil) return;
+  onActivate(element, 'card:' + id, () => {
     if (inGrid) select(i);
     else {
       auto = false;
@@ -861,7 +882,7 @@ for (const tile of boardTiles) {
   name.className = 'name'; name.lang = 'en'; name.textContent = tile.label;
   button.append(canvas, name); previews.append(button);
   tile.preview = { button, canvas, ctx: canvas.getContext('2d'), lastT: null };
-  onActivate(button, () => select(i));
+  onActivate(button, 'preview:' + tile.id, () => select(i));
   previewObserver.observe(button);
 }
 
@@ -1079,10 +1100,10 @@ function toggleGrid() {
   if (inGrid) select(index);
   else zoomOut(true);
 }
-onActivate(previousButton, () => select(index - 1, -1));
-onActivate(nextButton, () => select(index + 1, 1));
-onActivate(playButton, togglePlay);
-onActivate(gridButton, toggleGrid);
+onActivate(previousButton, 'previous', () => select(index - 1, -1));
+onActivate(nextButton, 'next', () => select(index + 1, 1));
+onActivate(playButton, 'play', togglePlay);
+onActivate(gridButton, 'grid', toggleGrid);
 
 document.addEventListener('keydown', event => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;

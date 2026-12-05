@@ -3,6 +3,7 @@ import {
   Type,
   AlignLeft,
   TextCursorInput,
+  MousePointerClick,
   Image as Picture,
   Search,
   SlidersHorizontal,
@@ -24,6 +25,7 @@ export const basicElements = [
   { key: "heading", name: "标题", icon: Type },
   { key: "text", name: "正文", icon: AlignLeft },
   { key: "input", name: "文本框", icon: TextCursorInput },
+  { key: "button", name: "按钮", icon: MousePointerClick },
   { key: "image", name: "图片", icon: Picture },
 ];
 
@@ -450,12 +452,14 @@ export function Palette({
                       <ComponentIcon />
                     ) : i.kind === "input" ? (
                       <TextCursorInput />
+                    ) : i.kind === "button" ? (
+                      <MousePointerClick />
                     ) : (
                       <Type />
                     )}
                   </span>
                   <span>
-                    {(i.kind === "text" || i.kind === "heading") && i.text
+                    {(i.kind === "text" || i.kind === "heading" || i.kind === "button") && i.text
                       ? i.text
                       : itemName(i)}
                   </span>

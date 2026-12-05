@@ -1032,6 +1032,7 @@ export function Balance({
               <button
                 key={wdw.id}
                 className="bal-win-btn"
+                data-flow-control={wdw.id}
                 data-on={i === win || undefined}
                 aria-pressed={i === win}
                 onClick={() => {

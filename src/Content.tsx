@@ -52,6 +52,17 @@ export function Content({
         {item.text}
       </p>
     );
+  if (item.kind === "button")
+    return (
+      <button
+        type="button"
+        className="sv-page-button"
+        style={style}
+        tabIndex={edit ? -1 : undefined}
+      >
+        {item.text?.trim() || "按钮"}
+      </button>
+    );
   return (
     <input
       className="sv-page-input"

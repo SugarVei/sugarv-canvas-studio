@@ -4,7 +4,7 @@ export type Device = "desktop" | "mobile";
 export type Size = { w: number; h: number };
 export type Rect = Size & { x: number; y: number };
 export type Point = { x: number; y: number };
-export type ItemKind = "widget" | "heading" | "text" | "input" | "image";
+export type ItemKind = "widget" | "heading" | "text" | "input" | "button" | "image";
 
 export type CanvasItem = {
   id: string;
@@ -35,6 +35,7 @@ export type FlowLink = {
   id: string;
   fromPageId: string;
   fromItemId?: string;
+  fromControl?: string;
   toPageId: string;
   label?: string;
   color?: string;
@@ -206,6 +207,7 @@ const defaults: Record<
   heading: { w: 390, h: 68, label: "标题", text: "在这里写下标题" },
   text: { w: 380, h: 90, label: "正文", text: "在这里写下正文。" },
   input: { w: 300, h: 54, label: "文本框", text: "请输入文字" },
+  button: { w: 148, h: 46, label: "按钮", text: "按钮" },
   image: { w: 350, h: 240, label: "图片", text: "" },
 };
 
@@ -253,7 +255,12 @@ export function createItem(
   };
   if (kind === "widget") item.widgetId = options.widgetId;
   else if (kind === "image") item.src = options.src;
-  else {
+  else if (kind === "button") {
+    item.text = options.text ?? defaults.button.text;
+    item.color = "#ffffff";
+    item.fontSize = 16;
+    item.align = "center";
+  } else {
     item.text = options.text ?? defaults[kind].text;
     item.color = "#1f1e1d";
     item.fontSize = kind === "heading" ? 42 : 18;

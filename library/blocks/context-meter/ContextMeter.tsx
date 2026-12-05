@@ -251,6 +251,7 @@ export function ContextMeter({
             key={c.id}
             type="button"
             className="ctx-chip"
+            data-flow-control={c.id}
             data-on={hot === c.id || undefined}
             onPointerEnter={() => setHot(c.id)}
             onFocus={() => setHot(c.id)}

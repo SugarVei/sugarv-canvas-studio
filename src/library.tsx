@@ -31,6 +31,17 @@ export const widgetNotices = [license, thirdParty, fontLicense, packages].join(
 );
 export const agentGroup = "Agent 加载动效";
 const galleryId = "agent-loading-gallery";
+const galleryControls = [
+  { id: "previous", label: "上一个状态" },
+  { id: "next", label: "下一个状态" },
+  { id: "play", label: "播放 / 暂停轮播" },
+  { id: "grid", label: "切换总览 / 单项视图" },
+  ...agentLoadingStates.flatMap(({ id, zh }) => [
+    { id: "card:" + id, label: "状态卡片 · " + zh },
+    { id: "dot:" + id, label: "分页圆点 · " + zh },
+    { id: "preview:" + id, label: "预览缩略图 · " + zh },
+  ]),
+];
 const agentCards = agentLoadingStates.map((state) => ({
   id: "agent-" + state.id,
   name: state.label,
@@ -89,6 +100,60 @@ class WidgetBoundary extends Component<
   }
 }
 
+function AgentGallery({ edit }: { edit: boolean }) {
+  const controls = useRef(new Map<string, HTMLButtonElement>());
+  const port = useRef<MessagePort | null>(null);
+  useLayoutEffect(() => () => port.current?.close(), [edit]);
+
+  function connect(frame: HTMLIFrameElement) {
+    if (edit || !frame.contentWindow) return;
+    port.current?.close();
+    const channel = new MessageChannel();
+    port.current = channel.port1;
+    channel.port1.onmessage = ({ data }) => {
+      if (!Number.isSafeInteger(data?.request) || typeof data.control !== "string") return;
+      const button = controls.current.get(data.control);
+      if (!button) return;
+      // The same capture handler handles these and ordinary widget buttons.
+      const handled = !button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      channel.port1.postMessage({ request: data.request, handled });
+    };
+    // A sandboxed srcdoc has an opaque origin. Only this frame receives its port.
+    frame.contentWindow.postMessage("sugarv-gallery-controls", "*", [channel.port2]);
+  }
+
+  return (
+    <div className="sugarv-widget" data-sugarv-widget={galleryId} inert={edit}>
+      <div className="sugarv-widget-object" hidden>
+        {galleryControls.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            data-flow-control={id}
+            aria-label={label}
+            tabIndex={-1}
+            ref={(node) => {
+              if (node) controls.current.set(id, node);
+              else controls.current.delete(id);
+            }}
+          />
+        ))}
+      </div>
+      <iframe
+        key={edit ? "edit" : "preview"}
+        className="sv-agent-gallery"
+        title="Agent 加载动效总览"
+        srcDoc={agentGalleryHtml}
+        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+        loading="lazy"
+        inert={edit}
+        tabIndex={edit ? -1 : 0}
+        onLoad={(event) => connect(event.currentTarget)}
+      />
+    </div>
+  );
+}
+
 export function Widget({
   id,
   edit = false,
@@ -121,20 +186,7 @@ export function Widget({
     fit();
     return () => observer.disconnect();
   }, [id]);
-  if (id === galleryId) {
-    return (
-      <iframe
-        className="sv-agent-gallery"
-        data-sugarv-widget={id}
-        title="Agent 加载动效总览"
-        srcDoc={agentGalleryHtml}
-        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-        loading="lazy"
-        inert={edit}
-        tabIndex={edit ? -1 : 0}
-      />
-    );
-  }
+  if (id === galleryId) return <AgentGallery edit={edit} />;
   if (!item) return null;
   const { Demo, css } = item;
   return (

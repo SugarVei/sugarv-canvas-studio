@@ -153,13 +153,14 @@ export function ToastStack({
               <span>{t.body}</span>
             </span>
             {t.action && (
-              <button type="button" className="tst-act" tabIndex={open || front ? 0 : -1} onClick={() => retry(t.id)}>
+              <button type="button" className="tst-act" data-flow-control={`retry-${t.id}`} tabIndex={open || front ? 0 : -1} onClick={() => retry(t.id)}>
                 {t.action}
               </button>
             )}
             <button
               type="button"
               className="tst-x"
+              data-flow-control={`dismiss-${t.id}`}
               aria-label={`Dismiss ${t.title}`}
               tabIndex={open || front ? 0 : -1}
               onClick={() => dismiss(t.id)}

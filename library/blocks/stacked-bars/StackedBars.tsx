@@ -208,6 +208,7 @@ export function StackedBars({
               key={m}
               type="button"
               role="tab"
+              data-flow-control={m}
               aria-selected={mode === m}
               data-on={mode === m || undefined}
               className="stb-tab"

@@ -1224,6 +1224,7 @@ export function Tower({
         <button
           type="button"
           className="twr-check"
+          data-flow-control={`task-${p.id}`}
           aria-label={`Done: ${TODOS[p.id]}`}
           onClick={() => strike(p.id)}
         >

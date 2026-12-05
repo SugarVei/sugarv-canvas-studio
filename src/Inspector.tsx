@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import {
   AlignLeft,
   AlignCenter,
@@ -6,7 +6,6 @@ import {
   ArrowUp,
   ArrowDown,
   Copy,
-  GitBranch,
   GripVertical,
   ImageUp,
   Minus,
@@ -26,6 +25,7 @@ import {
   type Rect,
 } from "./model";
 import { RGBColorControl } from "./ColorPicker";
+import { getWidgetButtonOptions } from "./buttonControls";
 import type { FloatingCardBinding } from "./useFloatingCard";
 
 const paperPresets = [
@@ -167,11 +167,122 @@ type Props = {
   onDelete: () => void;
   onMove: (n: number) => void;
   onImage: (slot?: number) => void;
-  onAddLink: (toPageId: string) => void;
+  onSetTarget: (toPageId: string, fromControl?: string) => void;
+  onCreateTarget: (fromControl?: string) => void;
+  onEditTarget: (screenId: string) => void;
   onUpdateLink: (linkId: string, patch: Partial<FlowLink>) => void;
   onDeleteLink: (linkId: string) => void;
   card: FloatingCardBinding;
 };
+
+type TargetFieldsProps = Pick<
+  Props, "doc" | "screen" | "onItem" | "onSetTarget" | "onCreateTarget" | "onEditTarget"
+> & {
+  item: CanvasItem;
+};
+
+function TargetFields({
+  doc, screen, item, onItem, onSetTarget, onCreateTarget, onEditTarget,
+}: TargetFieldsProps) {
+  const [options, setOptions] = useState<ReturnType<typeof getWidgetButtonOptions>>([]);
+  const [chosenKey, chooseKey] = useState<string | null>(null);
+
+  useLayoutEffect(() => {
+    if (item.kind !== "widget") return;
+    const root = document.querySelector<HTMLElement>(
+      `.sv-screen-node[data-screen-id="${CSS.escape(screen.id)}"] .sv-page-object[data-item-id="${CSS.escape(item.id)}"]`,
+    );
+    if (!root) return;
+    const refresh = () => {
+      const next = getWidgetButtonOptions(root);
+      setOptions((old) =>
+        next.length === old.length &&
+        next.every((opt, i) => opt.key === old[i].key && opt.label === old[i].label)
+          ? old : next,
+      );
+    };
+    refresh();
+    const observer = new MutationObserver(refresh);
+    observer.observe(root, {
+      subtree: true, childList: true, characterData: true, attributes: true,
+      attributeFilter: ["aria-label", "class", "data-flow-control", "role", "title", "type", "value"],
+    });
+    return () => observer.disconnect();
+  }, [screen.id, item.id, item.kind, item.widgetId]);
+
+  const bindings = doc.links.filter((l) => l.fromPageId === screen.id && l.fromItemId === item.id);
+  const controls = [...options];
+  let unavailableCount = 0;
+  for (const { fromControl } of bindings) {
+    if (fromControl && !controls.some((opt) => opt.key === fromControl)) {
+      controls.push({ key: fromControl, label: `当前未显示的按钮 ${++unavailableCount}` });
+    }
+  }
+  const defaultKey = bindings.length ? bindings[0].fromControl ?? "" : controls[0]?.key ?? "";
+  const control = chosenKey === "" || controls.some((opt) => opt.key === chosenKey)
+    ? chosenKey ?? "" : defaultKey;
+  const targetId = bindings.find((l) => l.fromControl === (control || undefined))?.toPageId ?? "";
+  const wholeTargetId = bindings.find((l) => !l.fromControl)?.toPageId;
+  const inheritedTarget = control && doc.screens.find((s) => s.id === wholeTargetId);
+
+  return (
+    <section className="target-fields">
+      <h2>{item.kind === "button" ? "按钮" : "点击交互"}</h2>
+      {item.kind === "button" && (
+        <label>
+          按钮文字
+          <input
+            className="full-field"
+            value={item.text ?? ""}
+            onChange={(e) => onItem({ text: e.target.value })}
+          />
+        </label>
+      )}
+      {controls.length > 0 && (
+        <label>
+          触发按钮
+          <select className="full-field" value={control} onChange={(e) => chooseKey(e.target.value)}>
+            {controls.map((opt) => (
+              <option key={opt.key} value={opt.key}>{opt.label}</option>
+            ))}
+            <option value="">整个组件</option>
+          </select>
+        </label>
+      )}
+      <label>
+        点击后打开
+        <select
+          className="full-field"
+          value={targetId}
+          onChange={(e) => {
+            chooseKey(control);
+            onSetTarget(e.target.value, control || undefined);
+          }}
+        >
+          <option value="">{inheritedTarget ? `沿用整个组件（${inheritedTarget.name}）` : "不跳转"}</option>
+          {doc.screens.filter((s) => s.id !== screen.id).map((s) => (
+            <option key={s.id} value={s.id}>{s.name}</option>
+          ))}
+        </select>
+      </label>
+      <div className="layer-actions">
+        <button
+          type="button"
+          onClick={() => {
+            chooseKey(control);
+            onCreateTarget(control || undefined);
+          }}
+        >
+          <Plus />
+          新建页面并绑定
+        </button>
+        {targetId && (
+          <button type="button" onClick={() => onEditTarget(targetId)}>编辑目标页</button>
+        )}
+      </div>
+    </section>
+  );
+}
 
 export function Inspector({
   doc,
@@ -193,7 +304,9 @@ export function Inspector({
   onDelete,
   onMove,
   onImage,
-  onAddLink,
+  onSetTarget,
+  onCreateTarget,
+  onEditTarget,
   onUpdateLink,
   onDeleteLink,
   card,
@@ -215,13 +328,6 @@ export function Inspector({
     (device === "mobile"
       ? (item.mobileFontSize ?? item.fontSize)
       : item.fontSize);
-
-  const otherScreens = doc.screens.filter((s) => s.id !== screen.id);
-  const itemLinks = item
-    ? doc.links.filter(
-        (l) => l.fromPageId === screen.id && l.fromItemId === item.id,
-      )
-    : [];
 
   const cardClasses = [
     "floating-card",
@@ -439,6 +545,16 @@ export function Inspector({
               </>
             ) : (
               <>
+                <TargetFields
+                  key={`${screen.id}:${item.id}`}
+                  doc={doc}
+                  screen={screen}
+                  item={item}
+                  onItem={onItem}
+                  onSetTarget={onSetTarget}
+                  onCreateTarget={onCreateTarget}
+                  onEditTarget={onEditTarget}
+                />
                 <section>
                   <h2>位置与尺寸</h2>
                   <div className="field-grid">
@@ -455,67 +571,6 @@ export function Inspector({
                       />
                     ))}
                   </div>
-                </section>
-
-                {/* Page Flow / Click Jump Section */}
-                <section>
-                  <h2>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                      <GitBranch size={12} />
-                      点击跳转连线
-                    </span>
-                  </h2>
-                  {itemLinks.length > 0 ? (
-                    itemLinks.map((lnk) => {
-                      const target = doc.screens.find(
-                        (s) => s.id === lnk.toPageId,
-                      );
-                      return (
-                        <div key={lnk.id} className="flow-link-card">
-                          <div className="flow-link-meta">
-                            <span
-                              className="flow-link-dot"
-                              style={{
-                                backgroundColor: lnk.color ?? "#c96442",
-                              }}
-                            />
-                            <span className="flow-link-target">
-                              → {target?.name ?? "目标页"}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            className="flow-del-btn"
-                            title="移除跳转连线"
-                            onClick={() => onDeleteLink(lnk.id)}
-                          >
-                            <X size={12} />
-                          </button>
-                        </div>
-                      );
-                    })
-                  ) : (
-                    <p className="flow-hint">
-                      拖动元素右侧橙色「+」节点或下方选择目标页，即可建立点击跳转连线。
-                    </p>
-                  )}
-                  {otherScreens.length > 0 && (
-                    <select
-                      className="full-field"
-                      aria-label="添加页面跳转"
-                      value=""
-                      onChange={(e) => {
-                        if (e.target.value) onAddLink(e.target.value);
-                      }}
-                    >
-                      <option value="">+ 链接跳转至其他页面…</option>
-                      {otherScreens.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          跳转至：{s.name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
                 </section>
 
                 {(item.kind === "heading" ||

@@ -173,6 +173,7 @@ export function Aspect({
               key={s.id}
               ref={(el) => { tabs.current[i] = el; }}
               className="asp-tab"
+              data-flow-control={s.id}
               role="radio"
               aria-checked={i === at}
               aria-label={s.label}
