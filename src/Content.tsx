@@ -1,9 +1,10 @@
 import type { CSSProperties } from "react";
 import type { CanvasItem, Device } from "./model";
 import { Widget } from "./library";
+import { ComponentFrame } from "./ComponentFrame";
 import "./content.css";
 
-type ContentProps = { item: CanvasItem; device?: Device; edit?: boolean };
+type ContentProps = { item: CanvasItem; device?: Device; edit?: boolean; linked?: boolean };
 
 const families = {
   sans: 'Inter, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif',
@@ -15,7 +16,11 @@ export function Content({
   item,
   device = "desktop",
   edit = false,
+  linked = false,
 }: ContentProps) {
+  if (item.kind === "component") {
+    return item.component ? <ComponentFrame component={item.component} inactive={edit || linked} /> : null;
+  }
   if (item.kind === "widget") {
     return <Widget id={item.widgetId ?? ""} edit={edit} images={item.images} />;
   }

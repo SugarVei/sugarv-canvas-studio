@@ -846,7 +846,7 @@ export function Stage({
                     }
                   >
                     <div className="sv-object-content">
-                      <Content item={item} device={device} edit={false} />
+                      <Content item={item} device={device} linked={Boolean(link)} />
                     </div>
                     {link && targetScreen && (
                       <span className="sv-preview-linked-badge">

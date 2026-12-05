@@ -29,14 +29,18 @@ const server = http.createServer(async (req, res) => {
       .end("sugarv-canvas-studio");
     return;
   }
-  if (path !== "/" && path !== "/index.html") {
+  const isDocument = path === "/" || path === "/index.html";
+  const isComponent = path === "/component-library.json" || /^\/component-files\/[a-f0-9]{64}\.json$/.test(path);
+  const isThumbnail = /^\/component-thumbnails\/[A-Za-z0-9_-]+\.webp$/.test(path);
+  if (!isDocument && !isComponent && !isThumbnail) {
     res.writeHead(404).end();
     return;
   }
   try {
-    const bytes = await readFile(entry);
+    const bytes = await readFile(isDocument ? entry : join(__dirname, "..", "dist", path.slice(1)));
     res.writeHead(200, {
-      "Content-Type": "text/html; charset=utf-8",
+      "Content-Type": isDocument ? "text/html; charset=utf-8" :
+        isThumbnail ? "image/webp" : "application/json; charset=utf-8",
       "Cache-Control": "no-cache",
     });
     res.end(req.method === "HEAD" ? undefined : bytes);

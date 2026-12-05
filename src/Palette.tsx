@@ -15,11 +15,16 @@ import {
   GripVertical,
   Component as ComponentIcon,
   Check,
+  Upload,
+  Eye,
 } from "lucide-react";
 import { agentGroup, widgets } from "./library";
 import { widgetThumbnail } from "./thumbnails";
 import { itemName, type PageScreen, type Project } from "./model";
 import type { FloatingCardBinding } from "./useFloatingCard";
+import { ComponentPreview } from "./ComponentPreview";
+import type { useComponentLibrary } from "./useComponentLibrary";
+import type { LibraryEntry } from "./componentFormat";
 
 export const basicElements = [
   { key: "heading", name: "标题", icon: Type },
@@ -49,6 +54,9 @@ const sorted = [...widgets].sort(
 );
 
 const categories = ["全部", ...new Set(widgets.map((w) => w.group))];
+const uiGroup = "ui:all";
+const localGroup = "ui:local";
+const categoryKey = (category: string) => "ui:category:" + category;
 
 export function beginCanvasItemDrag(e: DragEvent, key: string) {
   e.dataTransfer.setData("application/x-sugarv-item", key);
@@ -108,6 +116,7 @@ type Props = {
   onToggleCollapse: () => void;
   onClose: () => void;
   card: FloatingCardBinding;
+  componentLibrary: ReturnType<typeof useComponentLibrary>;
 };
 
 export function Palette({
@@ -125,11 +134,16 @@ export function Palette({
   onToggleCollapse,
   onClose,
   card,
+  componentLibrary,
 }: Props) {
   const [term, setTerm] = useState("");
   const [group, setGroup] = useState("全部");
   const [filter, setFilter] = useState(false);
   const filterBox = useRef<HTMLDivElement>(null);
+  const files = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<LibraryEntry | null>(null);
+  const [limit, setLimit] = useState(30);
+  useEffect(() => setLimit(30), [term, group]);
 
   useEffect(() => {
     if (!filter) return;
@@ -147,7 +161,19 @@ export function Palette({
     };
   }, [filter]);
 
-  const query = term.trim().toLowerCase();
+  const query = term.trim().toLowerCase().replace(/^#(?=\d)/, "");
+  const entries = [...componentLibrary.entries.values()];
+  const uiMatching = entries.filter(e =>
+    (group === "全部" || group === uiGroup || group === categoryKey(e.category) ||
+      (group === localGroup && componentLibrary.localIds.has(e.id))) &&
+    (!query || [e.id, e.name, e.category, e.description ?? "", ...(e.keywords ?? [])]
+      .some(text => text.toLowerCase().includes(query))));
+  const groups = [
+    ...categories.map(key => ({ key, label: key === "全部" ? "全部类型" : key })),
+    ...(entries.length ? [{ key: uiGroup, label: "UI 组件" }] : []),
+    ...(componentLibrary.localIds.size ? [{ key: localGroup, label: "本机导入" }] : []),
+    ...[...new Set(entries.map(e => e.category))].sort().map(label => ({ key: categoryKey(label), label })),
+  ];
   const matching = sorted.filter(
     (w) =>
       (group === "全部" || w.group === group) &&
@@ -190,7 +216,7 @@ export function Palette({
             {tab === "components" ? "交互组件" : "页面与图层"}
           </span>
           <span className="card-badge">
-            {tab === "components" ? matching.length : doc.screens.length + "页"}
+            {tab === "components" ? matching.length + uiMatching.length : doc.screens.length + "页"}
           </span>
         </div>
         <div className="card-header-actions">
@@ -249,7 +275,7 @@ export function Palette({
                   <Search size={14} />
                   <input
                     aria-label="搜索组件"
-                    placeholder="搜索 68 个组件…"
+                    placeholder={`搜索 ${sorted.length + entries.length} 个组件…`}
                     value={term}
                     onChange={(e) => setTerm(e.target.value)}
                   />
@@ -264,6 +290,19 @@ export function Palette({
                     </button>
                   )}
                 </div>
+                <input ref={files} type="file" multiple hidden accept=".json,.html,.htm"
+                  aria-label="选择 UI 组件文件" onChange={async e => {
+                    const chosen = Array.from(e.currentTarget.files ?? []);
+                    e.currentTarget.value = "";
+                    if (chosen.length && await componentLibrary.importFiles(chosen)) {
+                      setTerm(""); setGroup(localGroup); setLimit(30);
+                    }
+                  }}/>
+                <button type="button" className="filter-btn import-ui-button"
+                  title="导入独立 HTML 或 SugarV 组件包 JSON（可多选）" aria-label="导入 UI 组件"
+                  disabled={componentLibrary.busy} onClick={() => files.current?.click()}>
+                  <Upload size={14}/><span>{componentLibrary.busy ? "导入中" : "导入"}</span>
+                </button>
                 <div className="filter-container" ref={filterBox}>
                   <button
                     type="button"
@@ -276,17 +315,17 @@ export function Palette({
                   </button>
                   {filter && (
                     <div className="menu filter-menu">
-                      {categories.map((g) => (
+                      {groups.map((g) => (
                         <button
                           type="button"
-                          key={g}
+                          key={g.key}
                           onClick={() => {
-                            setGroup(g);
+                            setGroup(g.key);
                             setFilter(false);
                           }}
                         >
-                          {g === "全部" ? "全部类型" : g}
-                          {group === g && <Check size={14} />}
+                          {g.label}
+                          {group === g.key && <Check size={14} />}
                         </button>
                       ))}
                     </div>
@@ -300,8 +339,11 @@ export function Palette({
                   className={"quick-pill" + (group === "全部" ? " is-active" : "")}
                   onClick={() => setGroup("全部")}
                 >
-                  全部 {sorted.length}
+                  全部 {sorted.length + entries.length}
                 </button>
+                {entries.length > 0 && <button type="button"
+                  className={"quick-pill" + (group === uiGroup ? " is-active" : "")}
+                  onClick={() => setGroup(group === uiGroup ? "全部" : uiGroup)}>UI 组件 {entries.length}</button>}
                 <button
                   type="button"
                   className={
@@ -313,13 +355,13 @@ export function Palette({
                 >
                   Agent 动效 {agentCount}
                 </button>
-                {group !== "全部" && group !== agentGroup && (
+                {group !== "全部" && group !== agentGroup && group !== uiGroup && (
                   <button
                     type="button"
                     className="quick-pill is-active"
                     onClick={() => setGroup("全部")}
                   >
-                    {group} ×
+                    {groups.find(g => g.key === group)?.label} ×
                   </button>
                 )}
               </div>
@@ -380,8 +422,29 @@ export function Palette({
                         <span className="tile-caption">{w.label}</span>
                       </button>
                     ))}
+                    {uiMatching.slice(0, limit).map(entry => {
+                      const key = "ui:" + entry.id;
+                      return <div className="ui-tile" key={key}>
+                        <button type="button" className="widget-tile" draggable
+                          onDragStart={e => beginCanvasItemDrag(e, key)} onClick={() => onAdd(key)}
+                          data-add-widget={key} aria-label={"添加" + entry.name}
+                          title={entry.name + " · " + entry.category + " · " + entry.id}>
+                          <span className="thumb ui-thumb">
+                            {entry.thumbnail ? <img loading="lazy" src={import.meta.env.BASE_URL + entry.thumbnail}
+                              draggable={false} alt=""/> : <ComponentIcon size={24}/>}
+                          </span>
+                          <span className="tile-caption">{entry.name}</span>
+                        </button>
+                        <button type="button" className="ui-tile-preview"
+                          aria-label={"预览" + entry.name} title="预览组件" onClick={() => setPreview(entry)}>
+                          <Eye size={13}/>
+                        </button>
+                      </div>;
+                    })}
                   </div>
-                  {matching.length === 0 && (
+                  {uiMatching.length > limit && <button type="button" className="ui-load-more"
+                    onClick={() => setLimit(limit + 30)}>显示更多（{limit} / {uiMatching.length}）</button>}
+                  {matching.length + uiMatching.length === 0 && (
                     <div className="no-results">
                       <Search size={20} />
                       <p>没有匹配的组件</p>
@@ -448,7 +511,7 @@ export function Palette({
                   <span>
                     {i.kind === "image" ? (
                       <Picture />
-                    ) : i.kind === "widget" ? (
+                    ) : i.kind === "widget" || i.kind === "component" ? (
                       <ComponentIcon />
                     ) : i.kind === "input" ? (
                       <TextCursorInput />
@@ -474,6 +537,8 @@ export function Palette({
           <ResizeHandles card={card} />
         </>
       )}
+      {preview && <ComponentPreview key={preview.id} entry={preview} onClose={() => setPreview(null)}
+        onAdd={() => { onAdd("ui:" + preview.id); setPreview(null); }}/>}
     </aside>
   );
 }

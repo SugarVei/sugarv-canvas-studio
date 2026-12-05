@@ -1,9 +1,11 @@
 import { normalizeProject, type Project } from "./model";
+import type { UiComponent } from "./componentFormat";
 
 const DATABASE = "sugarv-canvas-studio";
 const STORE = "drafts";
 const KEY = "working-document";
 const BACKUP_KEY = "sugarv-canvas-studio:working-document";
+const COMPONENT_PREFIX = "ui-component:";
 type Draft = { version: 1 | 2; saved: number; project: Project };
 
 let connection: Promise<IDBDatabase> | undefined;
@@ -111,4 +113,25 @@ export async function saveDraft(project: Project): Promise<void> {
       throw new Error("本地存储空间不足或不可用，草稿未保存。");
     }
   }
+}
+
+export async function loadComponents(): Promise<UiComponent[]> {
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const range = IDBKeyRange.bound(COMPONENT_PREFIX, "ui-component;", false, true);
+    const request = db.transaction(STORE).objectStore(STORE).getAll(range);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function saveComponents(components: UiComponent[]): Promise<void> {
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error("组件未保存"));
+    const store = tx.objectStore(STORE);
+    for (const item of components) store.put(item, COMPONENT_PREFIX + item.id);
+  });
 }

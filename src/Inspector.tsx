@@ -27,6 +27,21 @@ import {
 import { RGBColorControl } from "./ColorPicker";
 import { getWidgetButtonOptions } from "./buttonControls";
 import type { FloatingCardBinding } from "./useFloatingCard";
+import type { UiComponent } from "./componentFormat";
+
+function ComponentEditor({ component, onApply }: {
+  component: UiComponent; onApply: (component: UiComponent) => void;
+}) {
+  const [source, setSource] = useState(component.html);
+  useEffect(() => setSource(component.html), [component.html]);
+  return <section><details className="ui-source-editor">
+    <summary>编辑组件 HTML</summary>
+    <textarea className="full-field text-editor" aria-label="此实例的 HTML 源码" spellCheck={false}
+      value={source} onChange={e => setSource(e.target.value)}/>
+    <button type="button" className="plain-action" disabled={!source.trim() || source === component.html}
+      onClick={() => onApply({ ...component, html: source })}>应用到此实例</button>
+  </details></section>;
+}
 
 const paperPresets = [
   "#fffefb",
@@ -555,6 +570,8 @@ export function Inspector({
                   onCreateTarget={onCreateTarget}
                   onEditTarget={onEditTarget}
                 />
+                {item.kind === "component" && item.component &&
+                  <ComponentEditor key={item.id} component={item.component} onApply={component => onItem({ component })}/>}
                 <section>
                   <h2>位置与尺寸</h2>
                   <div className="field-grid">

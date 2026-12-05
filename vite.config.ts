@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
+import { componentCatalog } from "./scripts/component-catalog.ts";
 
 function portableEditor(): Plugin {
   return {
@@ -37,8 +38,7 @@ function portableEditor(): Plugin {
 
 export default defineConfig({
   base: "./",
-  publicDir: false,
-  plugins: [react(), portableEditor()],
+  plugins: [react(), componentCatalog(), portableEditor()],
   build: {
     assetsInlineLimit: Infinity,
     modulePreload: false,

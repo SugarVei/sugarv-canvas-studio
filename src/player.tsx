@@ -92,7 +92,7 @@ function Player({ project }: { project: Project }) {
                 {...events}
                 title={itemLink?.label}
               >
-                <Content item={item} device={device} />
+                <Content item={item} device={device} linked={Boolean(itemLink)} />
               </div>
             );
           })}

@@ -50,6 +50,8 @@ import {
 } from "./model";
 import { useProject } from "./useProject";
 import { useFloatingCards } from "./useFloatingCard";
+import { resolveComponent, useComponentLibrary } from "./useComponentLibrary";
+import type { UiComponent } from "./componentFormat";
 import "./app.css";
 
 type Upload =
@@ -150,6 +152,7 @@ export function App() {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setNotice(""), 2800);
   }, []);
+  const componentLibrary = useComponentLibrary(message);
 
   useEffect(
     () => () => {
@@ -451,21 +454,35 @@ export function App() {
     }
   }
 
-  function addToScreen(screenId: string, key: string, x?: number, y?: number) {
+  async function addToScreen(screenId: string, key: string, x?: number, y?: number) {
     if (key === "basic:image") {
       askImage({ type: "add", screenId, device, x, y });
       return;
     }
-    const targetScreen =
-      latest.current.screens.find((s) => s.id === screenId) ??
-      latest.current.screens[0];
-    const kind = key.startsWith("basic:")
-      ? (key.slice(6) as ItemKind)
-      : "widget";
+    let component: UiComponent | undefined;
+    let kind: ItemKind = "widget";
+    if (key.startsWith("ui:")) {
+      const entry = componentLibrary.entries.get(key.slice(3));
+      if (!entry) return;
+      try {
+        component = await resolveComponent(entry);
+        kind = "component";
+      } catch (error) {
+        message(error instanceof Error ? error.message : "组件未能载入，请重试");
+        return;
+      }
+    } else if (key.startsWith("basic:")) {
+      const element = basicElements.find(element => "basic:" + element.key === key);
+      if (!element) return;
+      kind = element.key as ItemKind;
+    }
+    const targetScreen = latest.current.screens.find((s) => s.id === screenId);
+    if (!targetScreen) return;
     const i = createItem(kind, device, targetScreen, {
       x,
       y,
       widgetId: kind === "widget" ? key : undefined,
+      component,
     });
     updateScreen(targetScreen.id, (s) => ({ ...s, items: [...s.items, i] }));
     setActiveScreenId(targetScreen.id);
@@ -878,6 +895,7 @@ export function App() {
               )}
 
               <Palette
+                componentLibrary={componentLibrary}
                 doc={doc}
                 activeScreen={activeScreen}
                 selectedId={selectedId}

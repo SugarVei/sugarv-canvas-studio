@@ -1,15 +1,17 @@
 import { widgets, widgetSize } from "./library";
+import type { UiComponent } from "./componentFormat";
 
 export type Device = "desktop" | "mobile";
 export type Size = { w: number; h: number };
 export type Rect = Size & { x: number; y: number };
 export type Point = { x: number; y: number };
-export type ItemKind = "widget" | "heading" | "text" | "input" | "button" | "image";
+export type ItemKind = "widget" | "component" | "heading" | "text" | "input" | "button" | "image";
 
 export type CanvasItem = {
   id: string;
   kind: ItemKind;
   widgetId?: string;
+  component?: UiComponent;
   text?: string;
   src?: string;
   images?: string[];
@@ -201,7 +203,7 @@ export function normalizeProject(raw: Partial<Project> & Record<string, unknown>
 }
 
 const defaults: Record<
-  Exclude<ItemKind, "widget">,
+  Exclude<ItemKind, "widget" | "component">,
   Size & { label: string; text: string }
 > = {
   heading: { w: 390, h: 68, label: "标题", text: "在这里写下标题" },
@@ -213,6 +215,7 @@ const defaults: Record<
 
 type InsertOptions = {
   widgetId?: string;
+  component?: UiComponent;
   src?: string;
   text?: string;
   x?: number;
@@ -229,7 +232,9 @@ export function createItem(
     const size =
       kind === "widget"
         ? widgetSize(options.widgetId ?? "", target)
-        : defaults[kind];
+        : kind === "component"
+          ? { w: options.component!.width, h: options.component!.height }
+          : defaults[kind];
     const page = screen.pages[target];
     const ratio = Math.min(
       1,
@@ -253,7 +258,8 @@ export function createItem(
     kind,
     frames: { desktop: makeFrame("desktop"), mobile: makeFrame("mobile") },
   };
-  if (kind === "widget") item.widgetId = options.widgetId;
+  if (kind === "component") item.component = options.component;
+  else if (kind === "widget") item.widgetId = options.widgetId;
   else if (kind === "image") item.src = options.src;
   else if (kind === "button") {
     item.text = options.text ?? defaults.button.text;
@@ -270,6 +276,7 @@ export function createItem(
 }
 
 export function itemName(item: CanvasItem): string {
+  if (item.kind === "component") return item.component?.name ?? "UI 组件";
   if (item.kind === "widget")
     return (
       widgets.find((widget) => widget.id === item.widgetId)?.label ?? "组件"
