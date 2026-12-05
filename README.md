@@ -1,6 +1,6 @@
 # SugarV Canvas
 
-SugarV Canvas 是一个网页设计工作台。把 47 个交互组件、文字和自己的图片拖进画布，自由摆放、叠放，分别调整桌面和手机布局，再导出可独立打开的 HTML。
+SugarV Canvas 是一个网页设计工作台。把交互组件、文字和自己的图片拖进画布，自由摆放、叠放，分别调整桌面和手机布局，再导出可独立打开的 HTML。
 
 [打开在线工作台](https://works.sugarv.mom/sugarv-canvas/) · [浏览 SugarV 组件库](https://sugarvei.github.io/sugarv-library/)
 
@@ -11,6 +11,7 @@ SugarV Canvas 是一个网页设计工作台。把 47 个交互组件、文字�
 - 从左侧拖入组件，也可以点击添加。选中元素后，拖动边框控制点缩放，在右侧编辑文字、图片、背景色与位置。重叠元素可以从「图层」中选取。
 - 桌面和手机共享页面内容，两套布局可以分别调整位置、尺寸和文字字号。
 - 点击「预览」即可操作组件。草稿自动保存在当前浏览器中，使用同一浏览器和网址可以继续编辑。
+- 在组件库点「Agent 加载动效」，可单独添加 20 种状态卡片，也可添加「加载动效总览」。在总览内点开卡片后可以重播、轮播，或用方向键和横向滑动切换状态。
 - 「导出 HTML」会把图片、字体和交互代码一同写入单个网页文件，可以离线打开。继续编辑时请打开工作台里的草稿。
 
 ## 从源码运行
@@ -32,4 +33,4 @@ npm run build
 
 ## 组件与许可
 
-交互组件来自 SugarV 组件库采用的 [Bencho](https://github.com/cabralorenzo/bencho) 项目。组件许可、音效与依赖声明、Inter 字体许可收录在 [library](./library) 中，并随工作台和导出的网页一起分发。
+原有 47 个交互组件来自 SugarV 组件库采用的 [Bencho](https://github.com/cabralorenzo/bencho) 项目。Agent 加载动效沿用 SugarV 对 Ben Louis 动效的 Canvas 2D 绘制。动效出处、组件许可、音效与依赖声明、Inter 字体许可收录在 [library](./library) 中，并随工作台和导出的网页一起分发。

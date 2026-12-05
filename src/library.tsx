@@ -7,6 +7,8 @@ import {
 } from "react";
 import { catalog } from "../library/catalog";
 import { Compare } from "../library/blocks/image-compare/Compare";
+import { AgentLoadingCard, agentLoadingStates } from "../library/blocks/agent-loading/AgentLoading";
+import agentGalleryHtml from "../library/blocks/agent-loading/gallery.html?raw";
 import { dimensions } from "../library/dimensions";
 import license from "../library/LICENSE?raw";
 import thirdParty from "../library/THIRD_PARTY.md?raw";
@@ -27,9 +29,29 @@ const styles = import.meta.glob<string>("../library/blocks/*/*.css", {
 export const widgetNotices = [license, thirdParty, fontLicense, packages].join(
   "\n\n",
 );
-export const widgets = catalog;
+export const agentGroup = "Agent 加载动效";
+const galleryId = "agent-loading-gallery";
+const agentCards = agentLoadingStates.map((state) => ({
+  id: "agent-" + state.id,
+  name: state.label,
+  label: state.zh,
+  group: agentGroup,
+  description: state.zh + "加载状态，点击卡片可重播。",
+  Demo: () => <AgentLoadingCard state={state.id} />,
+}));
+export const widgets = [
+  ...catalog,
+  {
+    id: galleryId,
+    name: "Agent Loading States Gallery",
+    label: "加载动效总览",
+    group: agentGroup,
+    description: "浏览全部 20 种状态，点开卡片可重播，也可用方向键或滑动切换。",
+  },
+  ...agentCards,
+];
 
-const registry = new Map(
+const registry = new Map<string, { Demo: ComponentType; css?: string }>(
   catalog.map((block) => {
     const path = `../library/blocks/${block.id}/${block.file}`;
     const Demo = modules[path + ".tsx"]?.[block.file];
@@ -41,8 +63,11 @@ const registry = new Map(
     ];
   }),
 );
+for (const card of agentCards) registry.set(card.id, { Demo: card.Demo });
 
-export function widgetSize(id: string): { w: number; h: number } {
+export function widgetSize(id: string, device: "desktop" | "mobile" = "desktop"): { w: number; h: number } {
+  if (id === galleryId) return device === "mobile" ? { w: 358, h: 500 } : { w: 760, h: 540 };
+  if (agentCards.some((card) => card.id === id)) return { w: 200, h: 202 };
   const [w, h] = dimensions[id] ?? [300, 200];
   return { w, h };
 }
@@ -96,6 +121,20 @@ export function Widget({
     fit();
     return () => observer.disconnect();
   }, [id]);
+  if (id === galleryId) {
+    return (
+      <iframe
+        className="sv-agent-gallery"
+        data-sugarv-widget={id}
+        title="Agent 加载动效总览"
+        srcDoc={agentGalleryHtml}
+        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+        loading="lazy"
+        inert={edit}
+        tabIndex={edit ? -1 : 0}
+      />
+    );
+  }
   if (!item) return null;
   const { Demo, css } = item;
   return (
@@ -106,7 +145,7 @@ export function Widget({
       data-theme="light"
       inert={edit}
     >
-      <style>{css}</style>
+      {css && <style>{css}</style>}
       <div ref={content} className="sugarv-widget-object">
         <WidgetBoundary key={id}>
           {id === "image-compare" ? (

@@ -68,9 +68,9 @@ export function createItem(
   project: Project,
   options: InsertOptions = {},
 ): CanvasItem {
-  const size =
-    kind === "widget" ? widgetSize(options.widgetId ?? "") : defaults[kind];
   const makeFrame = (target: Device): Rect => {
+    const size =
+      kind === "widget" ? widgetSize(options.widgetId ?? "", target) : defaults[kind];
     const page = project.pages[target];
     const ratio = Math.min(
       1,

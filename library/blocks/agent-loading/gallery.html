@@ -1,0 +1,1192 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ebe5de">
+  <meta name="description" content="20 个可交互的 Agent 加载动效，支持卡片总览、单项重播和键盘切换。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%231b1a1d'/%3E%3Ccircle cx='24' cy='24' r='13' fill='none' stroke='white' stroke-width='3'/%3E%3Ccircle cx='24' cy='24' r='4' fill='white'/%3E%3C/svg%3E">
+  <title>Agent Loading States · 交互组件</title>
+  <style>
+    :root { color-scheme: light; --paper: #ebe5de; --card: #1b1a1d; --ink: #544e47 }
+    *, *::before, *::after { box-sizing: border-box }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--paper) }
+    body { display: grid; grid-template-rows: minmax(0, 1fr) auto; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; -webkit-tap-highlight-color: transparent }
+    body.focus-view { grid-template-rows: minmax(0, 1fr) auto auto }
+    button { font: inherit; color: inherit; cursor: pointer; border: 0; padding: 0; background: none; -webkit-appearance: none; appearance: none }
+    #stage { position: relative; overflow: hidden; isolation: isolate; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; overscroll-behavior-y: contain }
+    #stage.gallery { overflow-y: auto }
+    #cards { position: relative; width: 100%; overflow: clip }
+    .shape-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none }
+    .tile {
+      position: absolute; left: 0; top: 0; width: 200px; height: 202px; transform-origin: 0 0;
+      outline: none; color: #858489;
+      filter: drop-shadow(0 4px 7px rgba(60, 47, 34, .14)); touch-action: pan-y pinch-zoom;
+    }
+    .face { position: absolute; inset: 0; background: var(--card); clip-path: url(#card-shape); overflow: hidden }
+    .tile:focus-visible .face::after { content: ""; position: absolute; inset: 5px; border: 2px solid #eeebe4; border-radius: 21% }
+    .tile canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+    .label {
+      position: absolute; left: 0; top: 88.35%; width: 100%; transform: translateY(-50%);
+      font: 650 15.2px/1.12 -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+      letter-spacing: .24px; white-space: nowrap; text-align: center; pointer-events: none;
+    }
+    #stage.gallery-labels .label { top: auto; bottom: 9%; left: 10.7%; width: auto; transform: none; color: #aaa8ad; text-align: left; font-size: var(--label-size, 15.2px); line-height: 1 }
+    #dots { position: absolute; display: flex; left: 50%; transform: translate(-50%, -50%); align-items: center; height: 40px; transition: opacity .2s; z-index: 2 }
+    #dots[hidden] { display: none }
+    .dot-button { flex: 1 1 0; min-width: 0; height: 100%; display: grid; place-items: center; position: relative; outline: none }
+    .dot-button::before { content: ""; width: var(--dot-size); height: var(--dot-size); background: #c7c1ba; border-radius: 50%; transition: background .28s, transform .2s }
+    .dot-button[aria-current="true"]::before { background: var(--ink) }
+    .dot-button:hover::before, .dot-button:focus-visible::before { transform: scale(1.24); background: #756e65 }
+    .dot-button:focus-visible::after { content: ""; position: absolute; width: calc(var(--dot-size) + 6px); height: calc(var(--dot-size) + 6px); border-radius: 50%; border: 1px solid var(--ink) }
+    #previews {
+      --columns: 10; --gap: 10px; position: relative; width: min(1112px, calc(100% - 32px)); margin: 0 auto;
+      display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: var(--gap);
+      max-height: 36vh; max-height: 36dvh; overflow-y: auto; overscroll-behavior: contain;
+      padding: 6px; scrollbar-width: thin; scrollbar-color: #beb5aa transparent;
+    }
+    .preview-option { aspect-ratio: 1; position: relative; min-width: 0; border-radius: 22%; background: var(--card); color: #b9b7bc; touch-action: pan-y pinch-zoom }
+    .preview-option canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none }
+    .preview-option .name { position: absolute; inset: auto 6% 7%; white-space: nowrap; text-align: center; font: 600 clamp(10px, .9vw, 12px)/1.15 -apple-system, BlinkMacSystemFont, Arial, sans-serif }
+    .preview-option[aria-current="true"] { outline: 2px solid #6b6259; outline-offset: 2px; color: white }
+    .preview-option:focus-visible { outline: 3px solid #615347; outline-offset: 3px }
+    @media (max-width: 900px) { #previews { --columns: 7; --gap: 8px } }
+    @media (max-width: 650px) { #previews { --columns: 5; --gap: 7px; width: calc(100% - 16px) } }
+    @media (max-width: 480px) { #previews { --columns: 4 } }
+    @media (max-width: 365px) { #previews { --columns: 3 } }
+    @media (max-height: 500px) and (orientation: landscape) { #previews { max-height: 30vh; max-height: 30dvh } }
+    #controls { display: flex; position: relative; align-items: center; justify-content: center; width: 100%; padding: 3px 0 max(8px, env(safe-area-inset-bottom)); z-index: 3; color: #736c64; background: var(--paper) }
+    .transport { display: flex; align-items: center }
+    .source { display: none; color: #72695f; font-size: 12px; line-height: 1.4; text-decoration: none }
+    .gallery-controls .source { display: inline-flex; align-items: center; min-height: 40px; position: absolute; right: max(28px, calc((100% - 1280px) / 2)) }
+    .source:hover, .source:focus-visible { color: #39332d; text-decoration: underline; text-underline-offset: 3px }
+    @media (max-width: 540px) { #controls.gallery-controls { gap: 18px } .gallery-controls .source { position: static } }
+    .control { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; transition: color .15s, background .15s }
+    .control:hover, .control:focus-visible { background: rgba(118, 105, 92, .10); color: #36312c }
+    .control:focus-visible { outline: 1.5px solid currentColor; outline-offset: 1px }
+    .control:active { background: rgba(118, 105, 92, .17) }
+    .control svg { width: 17px; height: 17px; pointer-events: none }
+    .separator { width: 1px; height: 15px; margin: 0 5px; background: #cec6bd }
+    [hidden] { display: none !important }
+    .sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; clip-path: inset(50%); overflow: hidden; white-space: nowrap }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important } }
+    @media (max-height: 460px) { #controls { padding: 0 0 env(safe-area-inset-bottom) } }
+  </style>
+</head>
+<body>
+  <!-- Motion study after Ben Louis, “agent loading states”.
+       Reference: https://x.com/BenLouisX/status/2126367954958696514/video/1
+       All twenty loops below are drawn locally. No external assets are required. -->
+  <svg class="shape-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <clipPath id="card-shape" clipPathUnits="objectBoundingBox">
+        <path d="M .285 0 H .715 C .831 0 .892 .013 .939 .06 C .986 .107 1 .172 1 .285 V .715 C 1 .828 .986 .893 .939 .94 C .892 .987 .831 1 .715 1 H .285 C .169 1 .108 .987 .061 .94 C .014 .893 0 .828 0 .715 V .285 C 0 .172 .014 .107 .061 .06 C .108 .013 .169 0 .285 0 Z"/>
+      </clipPath>
+      <symbol id="previous-icon" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="next-icon" viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="pause-icon" viewBox="0 0 24 24"><path d="M8.5 5.5v13m7-13v13" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
+      <symbol id="play-icon" viewBox="0 0 24 24"><path d="M7.5 4.8c0-.6.6-.9 1.1-.6l11 7c.5.3.5 1.2 0 1.5l-11 7c-.5.3-1.1 0-1.1-.6Z" fill="currentColor"/></symbol>
+      <symbol id="grid-icon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.2" y="3.2" width="7" height="7" rx="1.7"/><rect x="13.8" y="3.2" width="7" height="7" rx="1.7"/><rect x="3.2" y="13.8" width="7" height="7" rx="1.7"/><rect x="13.8" y="13.8" width="7" height="7" rx="1.7"/></g></symbol>
+      <symbol id="focus-icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    </defs>
+  </svg>
+  <main id="stage" class="gallery gallery-labels" aria-label="Agent 加载状态动效" aria-describedby="guide">
+    <h1 class="sr">Agent Loading States</h1>
+    <p id="guide" class="sr">点击组件可放大，点击大卡片可重播动效。放大时可从下方的小卡片选择其他组件，也可用左右方向键或横向滑动切换。Esc 返回总览。</p>
+    <div id="cards" role="group" aria-label="加载状态卡片"></div>
+    <nav id="dots" aria-label="选择加载状态"></nav>
+  </main>
+  <nav id="previews" aria-label="切换放大的组件" hidden></nav>
+  <nav id="controls" class="gallery-controls" aria-label="演示控制">
+    <div class="transport">
+    <button id="previous" class="control" type="button" aria-label="上一个状态" title="上一个状态（←）"><svg aria-hidden="true"><use href="#previous-icon"/></svg></button>
+    <button id="play" class="control" type="button" aria-label="暂停轮播" title="暂停轮播（空格）"><svg aria-hidden="true"><use href="#pause-icon"/></svg></button>
+    <button id="next" class="control" type="button" aria-label="下一个状态" title="下一个状态（→）"><svg aria-hidden="true"><use href="#next-icon"/></svg></button>
+    <span class="separator" aria-hidden="true"></span>
+    <button id="grid" class="control" type="button" aria-label="展开全部状态" title="展开全部状态（G）"><svg aria-hidden="true"><use href="#grid-icon"/></svg></button>
+    </div>
+    <a class="source" href="https://x.com/BenLouisX/status/2126367954958696514" target="_blank" rel="noopener noreferrer">动效参考 · Ben Louis</a>
+  </nav>
+  <span id="status" class="sr" role="status" aria-live="polite"></span>
+  <script>
+    'use strict';
+
+    const animations = new Map();
+    function register(id, duration, draw) { animations.set(id, { duration, draw }); }
+    const clamp = (value, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, value));
+    const mix = (a, b, p) => a + (b - a) * p;
+    const smooth = value => { const v = clamp(value); return v * v * (3 - 2 * v); };
+
+    function dot(ctx, x, y, r, color = '#fff') {
+      if (r <= 0) return;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI);
+      ctx.fillStyle = color; ctx.fill();
+    }
+    function ring(ctx, x, y, r, width, color = '#fff') {
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI);
+      ctx.lineWidth = width; ctx.strokeStyle = color; ctx.stroke();
+    }
+    function line(ctx, x1, y1, x2, y2, width, color = '#fff') {
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+      ctx.lineWidth = width; ctx.strokeStyle = color; ctx.stroke();
+    }
+
+    (() => {
+  const ink = '#1c1b1e';
+  const tint = (low, high, amount) => {
+    const v = Math.round(mix(low, high, clamp(amount)));
+    return `rgb(${v},${v},${v + (v < 200 ? 2 : 0)})`;
+  };
+  function interpolate(keys, t) {
+    let i = 0;
+    while (i + 2 < keys.length && t > keys[i + 1][0]) i++;
+    const a = keys[i], b = keys[i + 1];
+    return mix(a[1], b[1], smooth(clamp((t - a[0]) / (b[0] - a[0]))));
+  }
+  function type(ctx, value, x, y, size, color) {
+    ctx.fillStyle = color;
+    ctx.font = `650 ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    const m = ctx.measureText(value);
+    ctx.fillText(value, x, y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  }
+
+  register('coding', 1.34, (ctx, t) => {
+    for (let i = 0; i < 3; i++) {
+      const local = (t + 1.34 + 0.19 - i * 0.16) % 1.34;
+      const bounce = Math.sin(Math.PI * clamp(local / 0.44)) ** 2;
+      dot(ctx, 72 + i * 28, 92 - 13.4 * bounce, 9.7 + 1.15 * bounce,
+        tint(109, 255, bounce));
+    }
+  });
+
+  const scanPoints = [[5, 0], [4, 0], [3, 0], [2, 0], [1, 0],
+    [1, 1], [2, 1], [2, 2], [3, 2]];
+  register('searching', 3.72, (ctx, t) => {
+    const s = clamp(t / 2.18) * (scanPoints.length - 1);
+    const i = Math.min(scanPoints.length - 2, Math.floor(s));
+    const weight = smooth(s - i);
+    const sx = mix(scanPoints[i][0], scanPoints[i + 1][0], weight);
+    const sy = mix(scanPoints[i][1], scanPoints[i + 1][1], weight);
+    const lock = smooth(clamp((t - 2.49) / 0.12));
+    const release = 1 - smooth(clamp((t - 3.46) / 0.22));
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 6; col++) {
+        const dist = Math.hypot(col - sx, row - sy);
+        const bright = Math.exp(-dist * dist * 2.4) * release;
+        const target = row === 2 && col === 3;
+        const level = mix(87, 62, lock * release);
+        const radius = 3.7 + bright * (target ? 3.8 + lock * 2.3 : 3.8);
+        dot(ctx, 39 + col * 24.4, 50 + row * 24.1,
+          radius, tint(level, 255, bright));
+      }
+    }
+    if (lock > 0 && release > 0) {
+      const b = t - 2.49;
+      const radius = interpolate([[0,7],[0.115,23],[0.21,18.5],[0.31,19.4],[1.3,19.4]], b);
+      ctx.globalAlpha *= lock * release;
+      ring(ctx, 112.2, 98.2, radius, 6.6, '#fff');
+    }
+  });
+
+  const words = [
+    [29, 62, 62], [72, 95, 62], [104, 141, 62], [151, 171, 62],
+    [29, 55, 93.5], [65, 106, 93.5], [115, 134, 93.5], [143, 171, 93.5],
+    [29, 70, 125], [80, 106, 125]
+  ];
+  const beats = [0.15, 0.42, 0.68, 0.94, 1.36, 1.63, 1.88, 2.14, 2.55, 2.82];
+  const wordCenter = i => (words[i][0] + words[i][1]) / 2;
+  register('reading', 3.55, (ctx, t) => {
+    let index = 0;
+    while (index < beats.length - 1 && t >= beats[index + 1]) index++;
+    const clear = smooth(clamp((t - 3.14) / 0.24));
+    words.forEach(([left, right, y], i) => {
+      const bright = smooth(clamp((t - beats[i]) / 0.055)) * (1 - clear);
+      line(ctx, left + 3.9, y, right - 3.9, y, 7.8, tint(81, 245, bright));
+    });
+    let x = wordCenter(index), y = words[index][2] - 13;
+    if (t < beats[0]) {
+      x += (1 - smooth(t / beats[0])) * 13;
+      y -= 13 * (1 - smooth(t / beats[0]));
+    } else if (index < words.length - 1) {
+      const ratio = clamp((t - beats[index]) / (beats[index + 1] - beats[index]));
+      const next = index + 1;
+      x = mix(x, wordCenter(next), ratio);
+      y = mix(y, words[next][2] - 13, ratio)
+        - Math.sin(Math.PI * ratio) * (words[index][2] === words[next][2] ? 14 : 18);
+    } else {
+      y -= Math.sin(Math.PI * clamp((t - beats[index]) / 0.39)) * 7;
+    }
+    ctx.globalAlpha *= (1 - clear);
+    dot(ctx, x, y, 7.3);
+  });
+
+  register('planning', 2.98, (ctx, t) => {
+    const lengths = [159, 141, 171];
+    for (let i = 0; i < 3; i++) {
+      const y = 47.2 + i * 39.2;
+      const appear = smooth(clamp((t - i * 0.115) / 0.27));
+      const reset = 1 - smooth(clamp((t - 2.73 - i * 0.025) / 0.19));
+      const active = smooth(clamp((t - 0.44 - i * 0.51) / 0.1));
+      const done = smooth(clamp((t - 0.76 - i * 0.51) / 0.15));
+      if (appear * reset <= 0) continue;
+      ctx.save();
+      ctx.globalAlpha *= appear * reset;
+      ring(ctx, 46.2, y, 13.65, 5.1, tint(124, 255, active));
+      if (active > 0) dot(ctx, 46.2, y, mix(5.55, 15.8, done) * active);
+      const right = mix(73.5, lengths[i] - 4.8, appear);
+      line(ctx, 72, y, right, y, 9.7, tint(123, 244, active * (1 - done)));
+      if (done > 0) {
+        ctx.globalAlpha *= done;
+        ctx.beginPath();
+        ctx.moveTo(40.9, y);
+        ctx.lineTo(44.9, y + 4.1);
+        ctx.lineTo(52.4, y - 4.1);
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 4.25;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  });
+
+  const prices = [48,52,46,49,44,47,43,45,41,39];
+  const priceStops = [[0,0],[0.27,0],[0.47,2.4],[0.78,6.7],[0.99,8.1],[1.24,9],[3.24,9]];
+  register('price-checking', 3.24, (ctx, t) => {
+    const scroll = interpolate(priceStops, t);
+    const settled = smooth(clamp((t - 1.35) / 0.3));
+    const fade = 1 - smooth(clamp((t - 3) / 0.24));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(15, 17, 170, 133);
+    ctx.clip();
+    for (let i = -1; i <= prices.length; i++) {
+      const distance = scroll - i;
+      if (Math.abs(distance) >= 1.7) continue;
+      const value = i < 0 ? 46 : i === prices.length ? 48 : prices[i];
+      const proximity = Math.min(1, Math.abs(distance));
+      const center = 94 + distance * 45.8;
+      const lower = i === prices.length - 2 ? 1 - settled : 1;
+      const size = mix(48.5, 31.5, proximity);
+      const opacity = (1 - clamp((Math.abs(distance) - 1) / 0.7))
+        * mix(1, 0.61, proximity) * fade * lower;
+      ctx.save();
+      ctx.globalAlpha *= opacity;
+      type(ctx, '$' + value, 100, center, size, '#fff');
+      if (i === prices.length && settled > 0) {
+        const width = ctx.measureText('$' + value).width * 0.57;
+        line(ctx, 100 - width, center, 100 - width + width * 2 * settled, center, 2.6, '#fff');
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  });
+
+  function rollingDigit(ctx, pos, x) {
+    const step = 44.2;
+    const current = Math.floor(pos);
+    for (let n = current - 1; n <= current + 1; n++) {
+      const d = Math.abs(n - pos);
+      if (d >= 1) continue;
+      const y = 86.5 + (n - pos) * step;
+      ctx.save();
+      ctx.globalAlpha *= 1 - smooth(clamp((d - 0.82) / 0.18));
+      type(ctx, String((n % 10 + 10) % 10), x, y, 43, '#fff');
+      ctx.restore();
+    }
+  }
+  register('calculating', 3.7, (ctx, t) => {
+    ring(ctx, 100, 86.4, 47.4, 7.4);
+    const tens = interpolate([[0,1],[0.28,2],[1.25,2],[1.85,6],[3.08,6],[3.70,11]], t);
+    const ones = interpolate([[0,5],[0.28,7],[1.18,7],[1.82,14],[3.08,14],[3.70,15]], t);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(100, 86.4, 39.7, 0, Math.PI * 2);
+    ctx.clip();
+    rollingDigit(ctx, tens, 86.0);
+    rollingDigit(ctx, ones, 114.0);
+    ctx.restore();
+  });
+
+  register('browsing', 1.0, (ctx, t) => {
+    const advance = interpolate([[0,0],[0.35,0],[0.51,1.025],[0.56,1.04],[0.68,1],[1,1]], t);
+    for (let n = -3; n <= 3; n++) {
+      const x = 100 + (n - advance) * 41.2;
+      if (x < -6 || x > 206) continue;
+      const distance = Math.abs(x - 100);
+      const emphasis = 1 - smooth(clamp(distance / 27));
+      const base = mix(149, 80, clamp(distance / 105));
+      dot(ctx, x, 86.2, 4.85 + 6.5 * emphasis, tint(base, 255, emphasis));
+    }
+    ring(ctx, 100, 86.2, 26.1, 7.9);
+  });
+})();
+
+(() => {
+  const tau = Math.PI * 2;
+  const ink = '#fff';
+  const shade = value => {
+    const channel = Math.round(value);
+    return 'rgb(' + [channel, channel, channel].join(',') + ')';
+  };
+
+  function pill(ctx, x, y, width, height, radius, color, stroke = 0) {
+    if (width <= 0 || height <= 0) return;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, Math.min(radius, width / 2, height / 2));
+    if (stroke) {
+      ctx.lineWidth = stroke;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+  }
+
+  const days = [
+    [60.8, 58.5], [80.5, 58.5], [119.8, 77.3],
+    [100.1, 114.6], [139.4, 96.1]
+  ];
+  register('booking', 3.25, (ctx, t) => {
+    const step = .35;
+    const offset = .035;
+    const clock = Math.max(0, t - offset);
+    const index = Math.min(3, Math.floor(clock / step));
+    const u = smooth(clamp((clock - index * step) / .244));
+    const [ax, ay] = days[index];
+    const [bx, by] = days[index + 1];
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 7; col++) {
+        if ((row === 0 && col === 0) || (row === 3 && col === 6)) continue;
+        const x = 41.2 + 19.65 * col;
+        const y = 58.5 + 18.7 * row;
+        let glow = 0;
+        for (let k = 0; k < 4; k++) {
+          if (Math.abs(days[k][0] - x) > 2 || Math.abs(days[k][1] - y) > 2) continue;
+          glow = Math.max(0, 1 - Math.max(0, clock - k * step) / .82);
+        }
+        dot(ctx, x, y, 4.05, shade(91 + 60 * glow));
+      }
+    }
+    const end = 1 - smooth(clamp((t - 3.05) / .2));
+    ctx.save();
+    ctx.globalAlpha *= end;
+    dot(ctx, mix(ax, bx, u), mix(ay, by, u) - 18.4 * Math.sin(Math.PI * u), 7.35);
+    const pulse = t - 1.37;
+    if (pulse > 0) {
+      const reveal = clamp(pulse / .115);
+      const bounce = pulse < .3 ? Math.sin(Math.PI * clamp(pulse / .3)) * 2.2 : 0;
+      ring(ctx, 139.4, 96.1, mix(7.8, 13.65, smooth(reveal)) + bounce, 4.35);
+    }
+    ctx.restore();
+  });
+
+  register('on-hold', 1.28, (ctx, t) => {
+    ring(ctx, 71.8, 86.4, 29.8, 8.1);
+    dot(ctx, 71.8, 86.4, 10.75);
+    [50.1, 64.2, 79.9].forEach((radius, i) => {
+      const phase = (t - i * .163 + 1.28) % 1.28;
+      const pulse = phase < .64 ? Math.pow(Math.sin(Math.PI * phase / .64), 1.6) : 0;
+      ctx.beginPath();
+      ctx.arc(71.8, 86.4, radius, -.628, .628);
+      ctx.strokeStyle = shade(82 + pulse * 165);
+      ctx.lineWidth = 7;
+      ctx.stroke();
+    });
+  });
+
+  const words = [
+    [28.7, 58.55, 37.4], [77.5, 58.55, 48.7], [137.5, 58.55, 29.7],
+    [28.7, 86.65, 26.0], [66.5, 86.65, 55.7], [133.4, 86.65, 33.8],
+    [28.7, 114.65, 45.7], [85.3, 114.65, 26]
+  ];
+  register('writing', 4.08, (ctx, t) => {
+    const position = Math.max(0, (t - .11) / .244);
+    const active = Math.min(words.length - 1, Math.floor(position));
+    let caretX = 35, caretY = words[0][1];
+    ctx.save();
+    ctx.globalAlpha *= 1 - smooth(clamp((t - 3.90) / .18));
+    for (let i = 0; i <= active; i++) {
+      const [x, y, width] = words[i];
+      const fraction = i < active ? 1 : smooth(clamp((position - i) / .85));
+      const w = width * fraction;
+      pill(ctx, x, y - 5.6, w, 11.2, 5.6, '#ededed');
+      if (i === active) {
+        caretX = x + w + 6.7;
+        caretY = y;
+      }
+    }
+    const blink = t < 2.12 ? 1 : clamp((Math.cos((t - 2.12) * tau / .84) + .55) * 3);
+    if (blink > 0) {
+      ctx.globalAlpha *= blink;
+      line(ctx, caretX, caretY - 16.1, caretX, caretY + 16.1, 6.1);
+    }
+    ctx.restore();
+  });
+
+  register('sending', 1.91, (ctx, t) => {
+    const travel = smooth(clamp((t - .29) / .49));
+    const landed = smooth(clamp((t - .82) / .12));
+    const reset = smooth(clamp((t - 1.66) / .18));
+    const left = 1 - smooth(clamp(t / .29)) + reset;
+    const right = landed * (1 - reset);
+    const bounce = Math.sin(Math.PI * clamp((t - .82) / .36));
+    ring(ctx, 55.4, 94.15, 22.9, 6.65, shade(124 + 131 * clamp(left)));
+    ring(ctx, 144.9, 94.15, 22.9 + right * bounce * 3, 6.65 + right * .7, shade(124 + 131 * right));
+    const at = f => [55.4 + 89.5 * f, 94.15 - 37.5 * Math.sin(Math.PI * f)];
+    for (let k = 4; k > 0; k--) {
+      const trail = smooth(clamp((t - k * .025 - .29) / .49));
+      if (Math.abs(travel - trail) < .008) continue;
+      ctx.save();
+      ctx.globalAlpha *= .48 * (1 - k / 5);
+      dot(ctx, ...at(trail), 8.6 - k * 1.2);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.globalAlpha *= 1 - reset;
+    dot(ctx, ...at(travel), 8.95);
+    ctx.restore();
+    if (reset) dot(ctx, 55.4, 94.15, 8.95 * reset);
+  });
+
+  register('listening', 2.84, (ctx, t) => {
+    const morph = smooth(clamp((t - .20) / .32)) * (1 - smooth(clamp((t - 1.81) / .33)));
+    const cx = 100, cy = 86.4;
+    const amplitude = smooth(clamp((t - .50) / .16)) * (1 - smooth(clamp((t - 1.58) / .23)));
+    const heights = [0, 1, 2, 3, 4].map(i => {
+      const motion = 12 * Math.sin((t - .48) * 12.6 - i * 1.36)
+        + 5 * Math.sin((t - .48) * 18.9 + i * 2.11);
+      return 17.5 + amplitude * (motion + (i % 2 ? 1 : 0));
+    });
+    if (morph < .001) {
+      ring(ctx, cx, cy, 39.15, 7.45);
+      dot(ctx, cx, cy, 12.05);
+      return;
+    }
+    const quarters = [
+      [5 * Math.PI / 4, 3 * Math.PI / 4, 0],
+      [5 * Math.PI / 4, 7 * Math.PI / 4, 1],
+      [3 * Math.PI / 4, Math.PI / 4, 3],
+      [-Math.PI / 4, Math.PI / 4, 4]
+    ];
+    quarters.forEach(([start, end, slot]) => {
+      const direction = Math.sign(end - start);
+      const trim = .13 * Math.sin(morph * Math.PI);
+      const from = start + direction * trim;
+      const to = end - direction * trim;
+      const xBar = cx + (slot - 2) * 16.95;
+      ctx.beginPath();
+      for (let i = 0; i <= 18; i++) {
+        const q = i / 18;
+        const a = mix(from, to, q);
+        const x = mix(cx + 39.15 * Math.cos(a), xBar, morph);
+        const y = mix(cy + 39.15 * Math.sin(a), cy + mix(-heights[slot], heights[slot], q), morph);
+        if (!i) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = mix(7.45, 8.65, morph);
+      ctx.stroke();
+    });
+    const half = Math.max(0.001, heights[2] * morph);
+    line(ctx, cx, cy - half, cx, cy + half, mix(24.1, 8.65, morph));
+  });
+
+  register('comparing', 2.35, (ctx, t) => {
+    const offset = 15.15 * Math.sin(t * tau / 2.35 + .16);
+    [[60.7, -offset], [139.2, offset]].forEach(([x, dy]) => {
+      const y = 86.1 + dy;
+      dot(ctx, x, y, 11.25);
+      ctx.beginPath();
+      ctx.moveTo(x - 25.45, y + 6.7);
+      ctx.quadraticCurveTo(x, y + 27.8, x + 25.45, y + 6.7);
+      ctx.lineWidth = 6.2;
+      ctx.strokeStyle = ink;
+      ctx.stroke();
+    });
+  });
+
+  register('filling-a-form', 3.94, (ctx, t) => {
+    const progress = Math.max(0, (t - .09) / .604);
+    const complete = progress >= 3;
+    const fade = 1 - smooth(clamp((t - 3.70) / .24));
+    const rows = [39.6, 73.35, 107.0];
+    const lengths = [79.4, 101.7, 60.4];
+    rows.forEach((y, i) => {
+      const selected = !complete && Math.floor(progress) === i;
+      const filled = smooth(clamp((progress - i) / .91)) * fade;
+      pill(ctx, 28.55, y - 12.15, 142.8, 24.3, 8.7, selected ? '#fafafa' : '#68686a', selected ? 4.5 : 3.75);
+      const w = lengths[i] * filled;
+      pill(ctx, 37.9, y - 3.9, w, 7.8, 3.9, '#ececee');
+      if (selected) line(ctx, 40.2 + w, y - 7.3, 40.2 + w, y + 7.3, 2.2);
+    });
+    const pressed = smooth(clamp((progress - 3.03) / .36)) * fade;
+    pill(ctx, 115.1, 128.3, 56.4, 20.6, 10.3, shade(mix(75, 245, pressed)));
+    line(ctx, 132.4, 138.6, 154.2, 138.6, 5.4, shade(mix(133, 31, pressed)));
+  });
+})();
+
+(() => {
+  const cx = 100;
+  const cy = 86.5;
+  const tau = Math.PI * 2;
+  const shade = value => {
+    const n = Math.round(value);
+    return 'rgb(' + n + ',' + n + ',' + n + ')';
+  };
+  const easeBetween = (value, start, end) => smooth(clamp((value - start) / (end - start)));
+
+  function arc(ctx, x, y, radius, width, start, end, color) {
+    if (end - start <= 0.001) return;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, start, end);
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+
+  register('waiting', 3.8, (ctx, t) => {
+    const half = 49;
+    const startY = cy - half;
+    const endY = cy + half;
+    const drain = easeBetween(t, .32, 2.68);
+    const flight = easeBetween(t, 3.04, 3.49);
+
+    ring(ctx, cx, cy, 23.5, 7.3);
+    if (t >= 3.04) {
+      const angle = Math.PI * (.5 + flight);
+      dot(ctx, cx + Math.cos(angle) * half, cy + Math.sin(angle) * half, 9.1);
+      return;
+    }
+
+    // The fine stream grows down the axis, then its tail follows the last drop.
+    for (let i = 0; i < 12; i++) {
+      const progress = (i + (t * 4.5 % 1)) / 10;
+      if (progress > 1) continue;
+      const edgeIn = easeBetween(t - progress * .44, .22, .32);
+      const edgeOut = 1 - easeBetween(t - progress * .44, 2.11, 2.23);
+      const radius = 3.05 * edgeIn * edgeOut;
+      if (radius > .12) dot(ctx, cx, mix(startY, endY, progress), radius, '#eee');
+    }
+    if (drain < .999) dot(ctx, cx, startY, 9.1 * Math.sqrt(1 - drain));
+    if (drain > .001) dot(ctx, cx, endY, 9.1 * Math.sqrt(drain));
+  });
+
+  register('uploading', 3.5, (ctx, t) => {
+    // Each completed step lifts the payload and adds an arc on both sides.
+    const checkpoints = [.10, .58, 1.06, 1.54, 2.02];
+    let level = .12;
+    for (const start of checkpoints) level += .176 * easeBetween(t, start, start + .12);
+    const release = easeBetween(t, 2.02, 2.25);
+    const reset = easeBetween(t, 2.98, 3.35);
+    const ballY = mix(mix(cy + 26, cy - 26, (level - .12) / .88), cy, release);
+    const pulse = Math.sin(Math.PI * easeBetween(t, 2.03, 2.43));
+    const radius = 39.5 + 2.7 * pulse;
+    ring(ctx, cx, cy, radius, 7.3, '#424144');
+    const visibleLevel = mix(level, .12, reset);
+    arc(ctx, cx, cy, radius, 7.3,
+      Math.PI * .5 - Math.PI * visibleLevel,
+      Math.PI * .5 + Math.PI * visibleLevel, '#fff');
+    dot(ctx, cx, mix(ballY, cy + 26, reset), 9.55);
+  });
+
+  register('summarizing', 2.95, (ctx, t) => {
+    const compress = easeBetween(t, .72, 1.38) * (1 - easeBetween(t, 2.32, 2.9));
+    const compact = easeBetween(compress, .83, 1);
+    const left = mix(26, 39, compress);
+    const lengths = [139, 114, 146, 99, 124];
+    for (let i = 0; i < lengths.length; i++) {
+      const y = cy + (i - 2) * 22.4 * (1 - compress);
+      const lum = i === 2 ? mix(96, 254, easeBetween(compress, .03, .5)) : 94;
+      line(ctx, left, y, left + mix(lengths[i], 86, compress), y,
+        i === 2 ? mix(7.3, 9, compact) : 7.3, shade(lum));
+    }
+    // The bright condensed stroke stays above all converging document lines.
+    const lum = mix(96, 254, easeBetween(compress, .03, .5));
+    line(ctx, left, cy, left + mix(lengths[2], 86, compress), cy,
+      mix(7.3, 9, compact), shade(lum));
+    if (compact > .01) dot(ctx, mix(136, 142, compact), cy, 9.55 * compact);
+  });
+
+  // Sample the rounded route once for both the travelling dot and its trace.
+  const route = [[37, 137.5]];
+  function straight(x, y) { route.push([x, y]); }
+  function corner(qx, qy, endX, endY) {
+    const [x, y] = route[route.length - 1];
+    for (let k = 1; k <= 16; k++) {
+      const f = k / 16;
+      const g = 1 - f;
+      route.push([g*g*x + 2*g*f*qx + f*f*endX, g*g*y + 2*g*f*qy + f*f*endY]);
+    }
+  }
+  straight(37, 115);
+  corner(37, 100, 52, 100);
+  straight(92, 100);
+  corner(108, 100, 108, 84);
+  straight(108, 71);
+  corner(108, 55, 124, 55);
+  straight(131, 55);
+  const visibleRoute = route.length - 1;
+  straight(149, 55);
+  const distances = [0];
+  for (let i = 1; i < route.length; i++) {
+    distances.push(distances[i-1] + Math.hypot(route[i][0]-route[i-1][0], route[i][1]-route[i-1][1]));
+  }
+  function plotRoute(ctx, target, ink) {
+    ctx.beginPath();
+    ctx.moveTo(...route[0]);
+    let point = route[0];
+    for (let i = 1; i < route.length; i++) {
+      const u = clamp((target - distances[i-1]) / (distances[i] - distances[i-1]));
+      point = [mix(route[i-1][0], route[i][0], u), mix(route[i-1][1], route[i][1], u)];
+      if (i <= visibleRoute) ctx.lineTo(...point);
+      if (target <= distances[i]) break;
+    }
+    ctx.lineWidth = 7.3;
+    ctx.strokeStyle = ink;
+    ctx.stroke();
+    return point;
+  }
+
+  register('navigating', 4.15, (ctx, t) => {
+    const progress = easeBetween(t, .68, 2.29);
+    const fade = easeBetween(t, 3.58, 3.95);
+    const base = shade(mix(72, 150, fade * (1 - fade)));
+    const length = distances[distances.length - 1];
+    plotRoute(ctx, length, base);
+    const point = plotRoute(ctx, length * progress, shade(mix(250, 72, fade)));
+    const arrival = easeBetween(t, 2.28, 2.48) * (1 - fade);
+    ring(ctx, 149, 55, 17.2 + Math.sin(arrival * Math.PI) * 1.7, 6.5, shade(mix(126, 254, arrival)));
+    if (fade < .995) dot(ctx, point[0], point[1], 8.9 * (1 - fade));
+    if (fade > .92) dot(ctx, 37, 137.5, 8.9 * easeBetween(fade, .92, 1));
+  });
+
+  register('thinking', 2.04, (ctx, t, p) => {
+    const breath = .5 - .5 * Math.cos(tau * p);
+    const radius = mix(32.5, 47.9, breath);
+    if (breath > .005) {
+      const halo = ctx.createRadialGradient(cx, cy, 2, cx, cy, radius + 31);
+      halo.addColorStop(0, 'rgba(255,255,255,' + (.095 * breath) + ')');
+      halo.addColorStop(.56, 'rgba(255,255,255,' + (.058 * breath) + ')');
+      halo.addColorStop(.88, 'rgba(255,255,255,' + (.017 * breath) + ')');
+      halo.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(cx - radius - 31, cy - radius - 31, radius * 2 + 62, radius * 2 + 62);
+    }
+    ring(ctx, cx, cy, radius, mix(8.1, 7.5, breath));
+    dot(ctx, cx, cy, mix(12.6, 10.9, breath));
+  });
+
+  register('checking', 3.8, (ctx, t) => {
+    const progress = easeBetween(t, .3, 1.37);
+    const reset = easeBetween(t, 3.04, 3.55);
+    ring(ctx, cx, cy, 37.8, 7.35, '#424144');
+    const intensity = Math.round(mix(255, 66, reset));
+    if (progress > .001) arc(ctx, cx, cy, 37.8, 7.35,
+      -Math.PI / 2, -Math.PI / 2 + tau * progress, shade(intensity));
+    const ball = 1 - easeBetween(t, 1.57, 1.77) + easeBetween(t, 3.14, 3.5);
+    if (ball > .005) dot(ctx, cx, cy, 12 * ball);
+    const tick = easeBetween(t, 1.76, 2.04) * (1 - easeBetween(t, 3.03, 3.24));
+    if (tick > .001) {
+      const a = [83.5, 87], b = [95.2, 98.4], c = [117.8, 74.8];
+      const first = clamp(tick / .33);
+      ctx.beginPath();
+      ctx.moveTo(...a);
+      ctx.lineTo(mix(a[0], b[0], first), mix(a[1], b[1], first));
+      if (tick > .33) {
+        const last = (tick - .33) / .67;
+        ctx.lineTo(mix(b[0], c[0], last), mix(b[1], c[1], last));
+      }
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 7.8;
+      ctx.stroke();
+    }
+  });
+})();
+
+
+    // The film uses one sequence for paging and a different arrangement for the contact sheet.
+const reel = [
+  ['coding', 'Coding', 1.30, 0],
+  ['searching', 'Searching', 1.53, 1.1],
+  ['reading', 'Reading', 1.57, 0],
+  ['planning', 'Planning', 1.63, .5],
+  ['price-checking', 'Price checking', 1.47, .32],
+  ['calculating', 'Calculating', 1.40, .65],
+  ['browsing', 'Browsing', 1.50, 0],
+  ['booking', 'Booking', 1.53, .05],
+  ['on-hold', 'On hold', 1.47, .2],
+  ['writing', 'Writing', 1.53, 0],
+  ['sending', 'Sending', 1.57, 0],
+  ['listening', 'Listening', 1.50, 0],
+  ['comparing', 'Comparing', 1.43, .02],
+  ['filling-a-form', 'Filling a form', 1.57, .83],
+  ['waiting', 'Waiting', 1.40, .77],
+  ['uploading', 'Uploading', 1.60, .93],
+  ['summarizing', 'Summarizing', 1.50, .30],
+  ['navigating', 'Navigating', 1.60, 1.33],
+  ['thinking', 'Thinking', 1.33, .27],
+  ['checking', 'Checking', 1.60, .63]
+];
+const boardOrder = [
+  'thinking', 'planning', 'searching', 'browsing',
+  'price-checking', 'comparing', 'calculating', 'reading',
+  'writing', 'booking', 'on-hold', 'sending',
+  'waiting', 'listening', 'filling-a-form', 'coding',
+  'uploading', 'summarizing', 'navigating', 'checking'
+];
+// Phase of each tile at the same instant in the closing overview (31.9 s).
+const boardCue = [1.20,.69,2.24,.80, 2.03,2.04,1.03,.73, 1.80,1.53,.87,.78,
+  3.55,2.07,1.57,1.27, 1.37,.27,3.90,2.99];
+
+const stage = document.querySelector('#stage');
+const dots = document.querySelector('#dots');
+const cards = document.querySelector('#cards');
+const previews = document.querySelector('#previews');
+const playButton = document.querySelector('#play');
+const gridButton = document.querySelector('#grid');
+const previousButton = document.querySelector('#previous');
+const nextButton = document.querySelector('#next');
+const status = document.querySelector('#status');
+const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+let allowMotion = !motionPreference.matches;
+let auto = false;
+let inGrid = true;
+let galleryScroll = 0;
+let galleryOpener = null;
+let index = 0;
+let clock = 0;
+let deadline = reel[0][2];
+let previousFrame = null;
+let transition = null;
+let layout;
+let swipe = null;
+let suppressClickUntil = 0;
+
+// A quick tap after a swipe can end without a synthesized click on touch screens.
+// Dispatch on release and consume its compatibility click, even if opening a
+// panel has moved a different control under the finger in the meantime.
+let completedTouch = null;
+document.addEventListener('click', event => {
+  if (!completedTouch || !event.detail) return;
+  const touch = completedTouch;
+  completedTouch = null;
+  if (performance.now() - touch.time < 700 && Math.hypot(event.clientX - touch.x, event.clientY - touch.y) < 14 &&
+      (event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents)) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}, true);
+function onActivate(button, action) {
+  let start = null, handledTouch = false;
+  button.addEventListener('pointerdown', event => {
+    handledTouch = false;
+    start = event.isPrimary && event.pointerType === 'touch'
+      ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+  });
+  button.addEventListener('pointercancel', () => { start = null; });
+  button.addEventListener('pointerup', event => {
+    if (start?.id !== event.pointerId) return;
+    const tapped = Math.hypot(event.clientX - start.x, event.clientY - start.y) < 10;
+    start = null; handledTouch = true;
+    if (tapped) {
+      completedTouch = { x: event.clientX, y: event.clientY, time: performance.now() };
+      action();
+    }
+  });
+  button.addEventListener('click', event => {
+    if (handledTouch && event.detail > 0) { handledTouch = false; return; }
+    action();
+  });
+}
+
+const tiles = reel.map(([id, label, interval, phase], i) => {
+  const element = document.createElement('button');
+  element.type = 'button';
+  element.className = 'tile';
+  element.dataset.state = id;
+  element.hidden = true;
+  const face = document.createElement('span');
+  face.className = 'face';
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('aria-hidden', 'true');
+  const name = document.createElement('span');
+  name.className = 'label'; name.lang = 'en'; name.textContent = label;
+  face.append(canvas, name); element.append(face);
+
+  const dotButton = document.createElement('button');
+  dotButton.type = 'button'; dotButton.className = 'dot-button';
+  dotButton.title = label;
+  dotButton.setAttribute('aria-label', '查看 ' + label);
+  onActivate(dotButton, () => select(i));
+  dots.append(dotButton);
+  onActivate(element, () => {
+    if (performance.now() < suppressClickUntil) return;
+    if (inGrid) select(i);
+    else {
+      auto = false;
+      allowMotion = true;
+      tiles[i].origin = clock;
+      syncControls(true);
+    }
+  });
+  return { id, label, interval, phase, element, canvas, ctx: canvas.getContext('2d'), dotButton,
+    animation: animations.get(id), origin: -phase, gridIndex: boardOrder.indexOf(id), pose: null, lastT: null };
+});
+// Tab order matches the board's reading order, regardless of the carousel order.
+const boardTiles = [...tiles].sort((a, b) => a.gridIndex - b.gridIndex);
+for (const tile of boardTiles) tile.origin = -boardCue[tile.gridIndex];
+cards.append(...boardTiles.map(tile => tile.element));
+
+// Use the same animation and clock for a miniature and its enlarged counterpart.
+const visiblePreviews = new Set();
+const previewObserver = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    const tile = tiles[Number(entry.target.dataset.index)];
+    if (entry.isIntersecting) visiblePreviews.add(tile);
+    else visiblePreviews.delete(tile);
+  }
+}, { root: previews });
+for (const tile of boardTiles) {
+  const i = tiles.indexOf(tile);
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'preview-option';
+  button.dataset.index = i; button.dataset.state = tile.id;
+  button.setAttribute('aria-label', '放大 ' + tile.label);
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('aria-hidden', 'true');
+  const name = document.createElement('span');
+  name.className = 'name'; name.lang = 'en'; name.textContent = tile.label;
+  button.append(canvas, name); previews.append(button);
+  tile.preview = { button, canvas, ctx: canvas.getContext('2d'), lastT: null };
+  onActivate(button, () => select(i));
+  previewObserver.observe(button);
+}
+
+function measure() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  const cols = w >= 1170 ? 7 : w >= 990 ? 6 : w >= 820 ? 5 : w >= 660 ? 4 : w >= 520 ? 3 : 2;
+  const rows = Math.ceil(tiles.length / cols);
+  const gapX = cols <= 3 ? 12 : 18, gapY = cols <= 3 ? 16 : 24;
+  const gutter = cols <= 3 ? 16 : 28;
+  const width = Math.min(1280, w - 2 * gutter);
+  const small = (width - (cols - 1) * gapX) / cols;
+  const top = cols <= 3 ? 16 : 24;
+  const left = (w - width) / 2;
+  const height = 2 * top + rows * small * 1.01 + (rows - 1) * gapY;
+  const size = Math.max(40, Math.min(h * .69, w * .72));
+  const focus = { x: w / 2, y: h * .455, size };
+  const grid = tiles.map(tile => {
+    const col = tile.gridIndex % cols, row = Math.floor(tile.gridIndex / cols);
+    return { x: left + small / 2 + col * (small + gapX),
+      y: top + small * .505 + row * (small * 1.01 + gapY), size: small };
+  });
+  dots.style.top = (focus.y + size * .6615) + 'px';
+  dots.style.width = (size * .889) + 'px';
+  dots.style.setProperty('--dot-size', Math.max(4, size * .0225) + 'px');
+  layout = { w, h, cols, focus, grid, small, height, stride: Math.max(size * 1.54, (w + size) / 2 + 2) };
+  if (!previews.hidden) {
+    layout.previewSize = boardTiles[0].preview.button.clientWidth;
+    layout.previewColumns = Number(getComputedStyle(previews).getPropertyValue('--columns'));
+  }
+  galleryScroll = Math.min(galleryScroll, Math.max(0, height - h));
+}
+function move(tile, pose) {
+  tile.pose = pose;
+  const x = pose.x - pose.size / 2, y = pose.y - pose.size * .505;
+  tile.element.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + (pose.size / 200) + ')';
+  tile.element.hidden = false;
+}
+function accessibleButton(button, label, title, icon) {
+  button.setAttribute('aria-label', label); button.title = title;
+  if (icon) button.querySelector('use').setAttribute('href', '#' + icon + '-icon');
+}
+function syncControls(announce = false) {
+  document.querySelector('#controls').classList.toggle('gallery-controls', inGrid);
+  const playLabel = inGrid ? '从头轮播' : auto ? '暂停轮播' : '继续轮播';
+  accessibleButton(playButton, playLabel, playLabel + '（空格）', auto ? 'pause' : 'play');
+  const gridLabel = inGrid ? '返回单项' : '展开全部状态';
+  accessibleButton(gridButton, gridLabel, gridLabel + '（G）', inGrid ? 'focus' : 'grid');
+  previousButton.hidden = nextButton.hidden = inGrid;
+  dots.hidden = inGrid;
+  for (const [i, tile] of tiles.entries()) {
+    const active = i === index;
+    tile.element.tabIndex = inGrid || active ? 0 : -1;
+    tile.element.setAttribute('aria-hidden', String(!inGrid && !active));
+    tile.element.style.pointerEvents = inGrid || active ? 'auto' : 'none';
+    const label = (inGrid ? '打开 ' : '重新播放 ') + tile.label;
+    tile.element.setAttribute('aria-label', label);
+    tile.dotButton.setAttribute('aria-current', String(active));
+    tile.dotButton.tabIndex = active ? 0 : -1;
+    tile.preview.button.setAttribute('aria-current', String(active));
+    tile.preview.button.tabIndex = active ? 0 : -1;
+  }
+  if (announce) status.textContent = inGrid ? '全部 20 个加载状态' : tiles[index].label + '，第 ' + (index + 1) + ' 项，共 20 项';
+}
+function settle() {
+  transition = null;
+  stage.classList.toggle('gallery', inGrid);
+  stage.classList.toggle('gallery-labels', inGrid);
+  cards.style.height = (inGrid ? Math.max(layout.height, layout.h) : layout.h) + 'px';
+  if (inGrid && Math.abs(stage.clientWidth - layout.w) > 1) {
+    measure();
+    cards.style.height = Math.max(layout.height, layout.h) + 'px';
+  }
+  tiles.forEach((tile, i) => {
+    tile.element.style.zIndex = '';
+    if (inGrid || i === index) move(tile, inGrid ? layout.grid[i] : layout.focus);
+    else { tile.element.hidden = true; tile.pose = null; }
+    tile.element.style.setProperty('--label-size', (clamp(layout.small * .079, 12, 15) * 200 / layout.small) + 'px');
+  });
+  stage.scrollTop = inGrid ? galleryScroll : 0;
+}
+stage.addEventListener('scroll', () => {
+  if (inGrid && !transition) galleryScroll = stage.scrollTop;
+}, { passive: true });
+function animate(kind, tracks, duration) {
+  transition = { kind, tracks, start: clock, duration };
+  const moving = new Set(tracks.map(track => track.tile));
+  for (const tile of tiles) {
+    if (!moving.has(tile)) { tile.element.hidden = true; tile.pose = null; }
+  }
+  if (motionPreference.matches) settle();
+  else tracks.forEach(track => move(track.tile, track.from));
+}
+function slideEase(p) {
+  // A short, softly overshooting horizontal settle as the card reaches the center.
+  const keys = [[0,0],[.10,.030],[.20,.135],[.30,.375],[.40,.700],[.50,.903],[.60,1.003],
+    [.70,1.025],[.80,1.018],[.90,1.006],[1,1]];
+  const n = Math.min(keys.length - 2, Math.floor(p * 10));
+  const progress = (p - keys[n][0]) / (keys[n+1][0] - keys[n][0]);
+  // Cubic Hermite interpolation keeps the speed continuous between samples.
+  const prev = keys[Math.max(0, n-1)][1], a = keys[n][1], b = keys[n+1][1], next = keys[Math.min(keys.length-1, n+2)][1];
+  const u = clamp(progress), u2 = u*u, u3 = u2*u;
+  return (2*u3-3*u2+1)*a + (u3-2*u2+u)*(b-prev)/2 + (-2*u3+3*u2)*b + (u3-u2)*(next-a)/2;
+}
+function updatePositions() {
+  if (!transition) return;
+  const { kind, start, duration, tracks } = transition;
+  const p = clamp((clock - start) / duration);
+  if (p === 1) { settle(); return; }
+  const q = kind === 'slide' ? slideEase(p) : p < .5 ? 4*p*p*p : 1 - Math.pow(-2*p+2, 3) / 2;
+  for (const { tile, from, to } of tracks) {
+    const size = mix(from.size, to.size, q);
+    move(tile, { x: mix(from.x, to.x, q), y: mix(from.y, to.y, q), size });
+  }
+}
+function enlargedBoard(i, anchorIndex, anchor) {
+  const cell = layout.grid[i], center = layout.grid[anchorIndex];
+  const zoom = anchor.size / center.size;
+  return { x: anchor.x + (cell.x - center.x) * zoom, y: anchor.y + (cell.y - center.y) * zoom, size: anchor.size };
+}
+function showPreviews(show) {
+  previews.hidden = !show;
+  document.body.classList.toggle('focus-view', show);
+  measure();
+}
+function revealPreview(tile) {
+  const button = tile.preview.button;
+  const top = button.offsetTop - 5;
+  const bottom = top + button.offsetHeight + 10;
+  if (top < previews.scrollTop) previews.scrollTop = top;
+  else if (bottom > previews.scrollTop + previews.clientHeight) previews.scrollTop = bottom - previews.clientHeight;
+}
+function zoomOut(manual) {
+  if (inGrid) return;
+  const anchor = tiles[index].pose || layout.focus;
+  const starts = tiles.map((tile, i) => tile.pose || enlargedBoard(i, index, anchor));
+  showPreviews(false);
+  cards.style.height = layout.h + 'px';
+  const tracks = tiles.map((tile, i) => ({ tile, from: starts[i],
+    to: { ...layout.grid[i], y: layout.grid[i].y - galleryScroll } }));
+  if (!manual) {
+    const secondsUntilCue = 1.84;
+    for (const tile of tiles) {
+      if (tile.id === 'checking') {
+        tile.holdAt = clock - tile.origin;
+        tile.holdUntil = clock + secondsUntilCue - (boardCue[tile.gridIndex] - tile.holdAt);
+        tile.origin = tile.holdUntil - tile.holdAt;
+      } else {
+        tile.origin = clock + secondsUntilCue - boardCue[tile.gridIndex];
+      }
+    }
+  }
+  inGrid = true; auto = false;
+  stage.classList.add('gallery-labels');
+  animate('zoom', tracks, .58);
+  syncControls(manual);
+  if (manual && galleryOpener) galleryOpener.focus({preventScroll:true});
+}
+function zoomIn(target) {
+  const scroll = transition ? 0 : stage.scrollTop;
+  if (!transition) galleryScroll = scroll;
+  index = target; inGrid = false;
+  const starts = tiles.map((tile, i) => {
+    const from = tile.pose || layout.grid[i];
+    return { ...from, y: from.y - scroll };
+  });
+  stage.classList.remove('gallery', 'gallery-labels');
+  showPreviews(true);
+  const tracks = tiles.map((tile, i) => ({ tile, from: starts[i], to: enlargedBoard(i, index, layout.focus) }));
+  cards.style.height = layout.h + 'px';
+  stage.scrollTop = 0;
+  tiles[index].element.style.zIndex = '1';
+  animate('zoom', tracks, .58);
+}
+function select(target, direction = 0, automatic = false) {
+  const previous = index, wasGrid = inGrid;
+  if (!automatic) auto = false;
+  target = (target + tiles.length) % tiles.length;
+  const tile = tiles[target];
+  const wasFocusedCard = document.activeElement?.classList.contains('tile');
+  const wasFocusedDot = document.activeElement?.classList.contains('dot-button');
+  const wasFocusedPreview = previews.contains(document.activeElement);
+  if (wasGrid) {
+    galleryOpener = document.activeElement?.closest('.control') || tile.element;
+    zoomIn(target);
+  } else if (previous !== target) {
+    const last = tiles[previous], center = layout.focus;
+    const sign = direction || Math.sign(target - previous);
+    const offset = sign * layout.stride;
+    const from = tile.pose || { ...center, x: center.x + offset };
+    last.element.style.zIndex = '0'; tile.element.style.zIndex = '1';
+    index = target;
+    animate('slide', [
+      { tile: last, from: last.pose || center, to: { ...center, x: center.x - offset } },
+      { tile, from, to: center }
+    ], .88);
+  }
+  tile.origin = clock - (automatic ? tile.phase : 0);
+  tile.holdUntil = 0;
+  deadline = clock + tile.interval + (wasGrid ? .72 : 0);
+  syncControls(!automatic);
+  revealPreview(tile);
+  if (wasFocusedCard) tile.element.focus({ preventScroll: true });
+  if (wasFocusedDot) tile.dotButton.focus({ preventScroll: true });
+  if (wasFocusedPreview) tile.preview.button.focus({ preventScroll: true });
+}
+function togglePlay() {
+  if (inGrid) { allowMotion = true; select(0); auto = true; }
+  else {
+    auto = !auto;
+    if (auto) { allowMotion = true; deadline = clock + tiles[index].interval; }
+  }
+  syncControls(true);
+}
+function toggleGrid() {
+  if (inGrid) select(index);
+  else zoomOut(true);
+}
+onActivate(previousButton, () => select(index - 1, -1));
+onActivate(nextButton, () => select(index + 1, 1));
+onActivate(playButton, togglePlay);
+onActivate(gridButton, toggleGrid);
+
+document.addEventListener('keydown', event => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const key = event.key;
+  if (key.toLowerCase() === 'g' || (key === 'Escape' && !inGrid)) {
+    event.preventDefault(); toggleGrid();
+    return;
+  }
+  if (key === ' ' && !(event.target instanceof HTMLButtonElement)) {
+    event.preventDefault(); togglePlay(); return;
+  }
+  const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -layout.cols, ArrowDown: layout.cols }[key];
+  if (!inGrid && previews.contains(event.target) && (offset || key === 'Home' || key === 'End')) {
+    event.preventDefault();
+    const delta = key === 'ArrowUp' ? -layout.previewColumns : key === 'ArrowDown' ? layout.previewColumns : offset;
+    const position = key === 'Home' ? 0 : key === 'End' ? boardTiles.length - 1 : clamp(tiles[index].gridIndex + delta, 0, boardTiles.length - 1);
+    select(tiles.indexOf(boardTiles[position]));
+    return;
+  }
+  if (inGrid && (offset || key === 'Home' || key === 'End')) {
+    event.preventDefault();
+    const current = boardTiles.findIndex(tile => tile.element === document.activeElement);
+    const base = current >= 0 ? current : tiles[index].gridIndex;
+    const n = key === 'Home' ? 0 : key === 'End' ? tiles.length-1 : clamp(base + offset, 0, tiles.length-1);
+    boardTiles[n].element.focus({ preventScroll: true });
+    if (!transition) boardTiles[n].element.scrollIntoView({block:'nearest', inline:'nearest'});
+  } else if (!inGrid && (Math.abs(offset) === 1 || key === 'Home' || key === 'End')) {
+    event.preventDefault();
+    if (key === 'Home') select(0);
+    else if (key === 'End') select(tiles.length-1);
+    else select(index + offset, offset);
+  }
+});
+stage.addEventListener('pointerdown', event => {
+  if (!inGrid && event.isPrimary && event.button === 0 && !event.target.closest('#dots')) {
+    swipe = { x: event.clientX, y: event.clientY, id: event.pointerId };
+  }
+});
+window.addEventListener('pointerup', event => {
+  if (!swipe || event.pointerId !== swipe.id) return;
+  const dx = event.clientX - swipe.x, dy = event.clientY - swipe.y;
+  swipe = null;
+  if (inGrid || Math.abs(dx) < 35 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+  if (event.pointerType !== 'touch') suppressClickUntil = performance.now() + 400;
+  const direction = dx < 0 ? 1 : -1;
+  select(index + direction, direction);
+});
+window.addEventListener('pointercancel', () => { swipe = null; });
+
+function paint(tile) {
+  const pose = tile.pose;
+  const scroll = inGrid && !transition ? stage.scrollTop : 0;
+  if (!pose || pose.x + pose.size/2 < 0 || pose.x - pose.size/2 > layout.w
+      || pose.y + pose.size*.505 < scroll || pose.y - pose.size*.505 > layout.h + scroll) return;
+  // Keep the selected card sharp through the zoom and size the other buffers for the overview.
+  const large = tiles[index] === tile && (!inGrid || transition) || transition?.kind === 'slide';
+  drawSurface(tile, tile, large ? layout.focus.size : layout.small);
+}
+function drawSurface(tile, surface, size) {
+  const { canvas, ctx } = surface;
+  const { animation } = tile;
+  const side = Math.max(1, Math.min(1800, Math.ceil(size * (devicePixelRatio || 1))));
+  if (canvas.width !== side || canvas.height !== side) { canvas.width = canvas.height = side; surface.lastT = null; }
+  const elapsed = allowMotion ? (clock < (tile.holdUntil || 0) ? tile.holdAt : clock - tile.origin) : animation.duration * .58;
+  const t = ((elapsed % animation.duration) + animation.duration) % animation.duration;
+  if (t === surface.lastT) return;
+  surface.lastT = t;
+  ctx.setTransform(side/200, 0, 0, side/200, 0, 0);
+  ctx.clearRect(0, 0, 200, 200);
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  animation.draw(ctx, t, t/animation.duration);
+  ctx.restore();
+}
+function frame(now) {
+  if (previousFrame !== null) clock += Math.min((now - previousFrame) / 1000, .2);
+  previousFrame = now;
+  if (auto && !inGrid && clock >= deadline) {
+    if (index === tiles.length-1) zoomOut(false);
+    else select(index + 1, 1, true);
+  }
+  updatePositions();
+  for (const tile of tiles) if (!tile.element.hidden) paint(tile);
+  if (!inGrid) for (const tile of visiblePreviews) drawSurface(tile, tile.preview, layout.previewSize);
+  requestAnimationFrame(frame);
+}
+// The editor can create the frame before its artboard has a layout.
+// Measure again when its actual stage appears or the user resizes the widget.
+new ResizeObserver(() => {
+  if (stage.clientWidth && stage.clientHeight &&
+      (stage.clientWidth !== layout.w || stage.clientHeight !== layout.h)) {
+    measure(); settle();
+  }
+}).observe(stage);
+document.addEventListener('visibilitychange', () => { previousFrame = null; });
+motionPreference.addEventListener('change', () => {
+  allowMotion = !motionPreference.matches;
+  if (!allowMotion) auto = false;
+  settle(); syncControls();
+});
+measure(); settle(); syncControls();
+tiles.forEach(tile => { if (!tile.element.hidden) paint(tile); });
+requestAnimationFrame(frame);
+
+  </script>
+</body>
+</html>

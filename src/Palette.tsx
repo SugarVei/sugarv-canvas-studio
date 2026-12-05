@@ -13,7 +13,7 @@ import {
   Component as ComponentIcon,
   Check,
 } from "lucide-react";
-import { widgets } from "./library";
+import { agentGroup, widgets } from "./library";
 import { widgetThumbnail } from "./thumbnails";
 import { itemName, type Project } from "./model";
 
@@ -191,10 +191,17 @@ export function Palette({
               </section>
             )}
             <section className="widget-section">
-              <h2>
-                {group === "全部" ? "交互组件" : group + "组件"}
-                <span className="count">{matching.length}</span>
-              </h2>
+              <div className="shelf-heading">
+                <h2>
+                  {group === "全部" ? "交互组件" : group === agentGroup ? group : group + "组件"}
+                  <span className="count">{matching.length}</span>
+                </h2>
+                {!query && (group === "全部" || group === agentGroup) && (
+                  <button type="button" onClick={() => setGroup(group === agentGroup ? "全部" : agentGroup)}>
+                    {group === agentGroup ? "全部组件" : agentGroup}
+                  </button>
+                )}
+              </div>
               <div className="widget-shelf">
                 {matching.map((w) => (
                   <button

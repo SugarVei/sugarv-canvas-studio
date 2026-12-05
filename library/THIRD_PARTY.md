@@ -1,5 +1,9 @@
 # Third-party notices
 
+## Agent Loading States
+
+The twenty locally drawn loading animations are a motion study after Ben Louis. [Original motion reference](https://x.com/BenLouisX/status/2126367954958696514).
+
 ## cuelume
 
 The sounds **Beacon** (`beacon`) and **Plop** (`plop`) in `sounds/sounds.ts` are rebuilt from the recipes of [cuelume](https://cuelume.dev) by Daniel Belyi.

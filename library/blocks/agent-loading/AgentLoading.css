@@ -1,0 +1,69 @@
+.sv-agent-loading {
+  position: relative;
+  isolation: isolate;
+  width: 200px;
+  height: 202px;
+  color: #858489;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+}
+
+.sv-agent-loading button {
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  color: inherit;
+  touch-action: manipulation;
+}
+
+.sv-agent-loading__card,
+.sv-agent-loading__face,
+.sv-agent-loading canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.sv-agent-loading__card { border-radius: 21%; }
+.sv-agent-loading__face,
+.sv-agent-loading canvas,
+.sv-agent-loading__label { pointer-events: none; }
+
+.sv-agent-loading__label {
+  position: absolute;
+  left: 0;
+  top: 88.35%;
+  width: 100%;
+  transform: translateY(-50%);
+  color: #a3a1a6;
+  font: 650 15.2px/1.12 -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  text-align: center;
+  letter-spacing: .24px;
+  white-space: nowrap;
+}
+
+.sv-agent-loading .sv-agent-loading__playback {
+  position: absolute;
+  right: 9px;
+  top: 9px;
+  display: grid;
+  place-content: center;
+  width: 36px;
+  height: 36px;
+  color: #cdccd0;
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.sv-agent-loading:hover .sv-agent-loading__playback,
+.sv-agent-loading:focus-within .sv-agent-loading__playback { opacity: 1; }
+.sv-agent-loading__playback:hover { background: #343337; }
+.sv-agent-loading button:focus-visible { outline: 2px solid #eeebe4; outline-offset: -4px; }
+
+@media (hover: none) {
+  .sv-agent-loading .sv-agent-loading__playback { opacity: 1; }
+}
