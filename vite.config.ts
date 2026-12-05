@@ -27,7 +27,10 @@ function portableEditor(): Plugin {
       }
       const notices = ["LICENSE","THIRD_PARTY.md","Inter-OFL.txt","PACKAGE_LICENSES.txt"]
         .map(file => readFileSync(new URL("./library/" + file, import.meta.url), "utf8")).join("\n\n");
-      document.source = html.replace("<head>", () => '<head><script type="text/plain" id="licenses">' + notices.replace(/<\/script/gi, "<\\/script") + '</script>');
+      const charset = '<meta charset="utf-8">';
+      if (!html.includes(charset)) throw new Error("Missing UTF-8 charset declaration");
+      const licenseTag = '<script type="text/plain" id="licenses">' + notices.replace(/<\/script/gi, "<\\/script") + "</script>";
+      document.source = html.replace(charset, () => charset + licenseTag);
     },
   };
 }
