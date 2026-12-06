@@ -1,0 +1,199 @@
+button.account-entry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--sc-radius-pill);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  color: var(--sc-ink-secondary);
+}
+
+button.account-entry:hover, .account-close:hover {
+  background: var(--sc-input-bg);
+  color: var(--sc-ink-primary);
+}
+
+.account-name {
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.account-opening {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  font-size: 14px;
+  color: var(--sc-ink-secondary);
+}
+
+.account-dialog {
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  margin: auto;
+  padding: 24px;
+  border: 1px solid var(--sc-border-card);
+  border-radius: var(--sc-radius-card);
+  color: var(--sc-ink-primary);
+  background: var(--sc-artboard-default);
+  box-shadow: var(--sc-shadow-card-drag);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.account-dialog::backdrop {
+  background: rgba(29, 29, 31, 0.28);
+  backdrop-filter: blur(3px);
+}
+
+.account-heading, .account-guest, .account-identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.account-heading h2 {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.35;
+}
+
+.account-dialog p {
+  margin: 10px 0 18px;
+  color: var(--sc-ink-secondary);
+}
+
+.account-close, .account-switch, .account-guest button, .account-unsaved button {
+  border: 0;
+  background: transparent;
+  color: var(--sc-ink-secondary);
+}
+
+.account-close {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 100%;
+}
+
+.account-identity {
+  justify-content: flex-start;
+  margin-top: 18px;
+  overflow-wrap: anywhere;
+}
+
+.account-field {
+  display: grid;
+  gap: 5px;
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.account-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--sc-border-card);
+  border-radius: 9px;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--sc-ink-primary);
+  background: var(--sc-surface-solid);
+}
+
+.account-dialog small {
+  display: block;
+  margin-top: 4px;
+  color: var(--sc-ink-secondary);
+  font-size: 12px;
+}
+
+.account-dialog .account-error, .account-unsaved {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--sc-danger);
+}
+
+.account-unsaved button, .account-guest button {
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.account-submit, .account-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--sc-ink-primary);
+  color: var(--sc-ink-on-dark);
+  font-weight: 600;
+}
+
+.account-submit { width: 100%; margin-top: 18px; }
+.account-retry { padding: 0 16px; }
+.account-dialog button:disabled { opacity: .62; }
+.account-switch { width: 100%; padding: 10px 0; }
+.account-switch:hover, .account-guest button:hover { color: var(--sc-accent); }
+
+.account-guest {
+  flex-wrap: wrap;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--sc-border-hairline);
+  color: var(--sc-ink-secondary);
+  font-size: 12px;
+}
+
+.account-save-error {
+  width: max-content;
+  max-width: min(520px, calc(100vw - 32px));
+  white-space: normal;
+  text-align: center;
+}
+
+.account-save-error button {
+  margin-left: 6px;
+  padding: 0;
+  pointer-events: auto;
+  border: 0;
+  color: inherit;
+  text-decoration: underline;
+  background: transparent;
+}
+
+@media (max-width: 700px) {
+  .account-guest-prefix { display: none; }
+  .account-name { max-width: 4em; }
+  button.account-entry { padding: 0 7px; height: 32px; }
+}
+
+@media (max-width: 520px) {
+  .topbar-floating { gap: 4px; }
+  .capsule-left { min-width: 0; gap: 3px; padding: 0 4px; }
+  .capsule-left .doc-name { max-width: min(19vw, 80px); }
+  .brand > span:last-child { display: none; }
+  .capsule-center, .capsule-right { flex-shrink: 0; }
+  .capsule-center button { padding: 0 8px; }
+  .capsule-right { gap: 1px; padding: 4px; }
+  .account-name { max-width: 3em; }
+  .capsule-right .preview-btn span { display: none; }
+}
+
+@media (max-width: 360px) {
+  button.account-entry > svg { display: none; }
+  .capsule-center button { padding: 0 6px; }
+}

@@ -1,3 +1,4 @@
+import { usePreferenceKey } from "./workspaceScope";
 import {
   useCallback,
   useEffect,
@@ -39,9 +40,9 @@ const LIMITS: Record<
   right: { defaultW: 268, minW: 240, maxW: 460, minH: 240 },
 };
 
-function readStored(): StoredCards {
+function readStored(key: string): StoredCards {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as StoredCards;
     return parsed && typeof parsed === "object" ? parsed : {};
@@ -50,9 +51,9 @@ function readStored(): StoredCards {
   }
 }
 
-function writeStored(next: StoredCards) {
+function writeStored(key: string, next: StoredCards) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    localStorage.setItem(key, JSON.stringify(next));
   } catch {
     // Ignore storage quota errors
   }
@@ -104,13 +105,14 @@ export type FloatingCardBinding = {
 };
 
 export function useFloatingCards() {
+  const storageKey = usePreferenceKey(STORAGE_KEY);
   const [isNarrow, setIsNarrow] = useState(() =>
     typeof window !== "undefined"
       ? window.matchMedia(NARROW_QUERY).matches
       : false,
   );
   const [stored, setStored] = useState<StoredCards>(() =>
-    typeof window !== "undefined" ? readStored() : {},
+    typeof window !== "undefined" ? readStored(storageKey) : {},
   );
   const [activeAction, setActiveAction] = useState<
     | { kind: "drag"; side: FloatingCardSide }
@@ -171,7 +173,7 @@ export function useFloatingCards() {
             changed = true;
           }
         });
-        if (changed) writeStored(next);
+        if (changed) writeStored(storageKey, next);
         return changed ? next : prev;
       });
     };
@@ -181,7 +183,7 @@ export function useFloatingCards() {
       mq.removeEventListener("change", onMq);
       window.removeEventListener("resize", onResize);
     };
-  }, []);
+  }, [storageKey]);
 
   useLayoutEffect(() => {
     if (isNarrow) return;
@@ -273,7 +275,7 @@ export function useFloatingCards() {
       gestureRef.current = null;
       setActiveAction(null);
       setStored((prev) => {
-        writeStored(prev);
+        writeStored(storageKey, prev);
         return prev;
       });
     };
@@ -286,7 +288,7 @@ export function useFloatingCards() {
       window.removeEventListener("pointerup", onEnd);
       window.removeEventListener("pointercancel", onEnd);
     };
-  }, [activeAction]);
+  }, [activeAction, storageKey]);
 
   const startDrag = useCallback(
     (side: FloatingCardSide, e: ReactPointerEvent<HTMLElement>) => {
@@ -351,9 +353,9 @@ export function useFloatingCards() {
   const resetPositions = useCallback(() => {
     setSnapping(true);
     setStored({});
-    writeStored({});
+    writeStored(storageKey, {});
     setTimeout(() => setSnapping(false), 380);
-  }, []);
+  }, [storageKey]);
 
   const hasModified = !isNarrow && Boolean(stored.left || stored.right);
 

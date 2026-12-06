@@ -1,0 +1,3 @@
+[functions.canvas-register]
+# Registration accepts the project's public API key and applies a server-side quota.
+verify_jwt = false

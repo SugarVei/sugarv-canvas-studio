@@ -171,7 +171,7 @@ export function Palette({
   const groups = [
     ...categories.map(key => ({ key, label: key === "全部" ? "全部类型" : key })),
     ...(entries.length ? [{ key: uiGroup, label: "UI 组件" }] : []),
-    ...(componentLibrary.localIds.size ? [{ key: localGroup, label: "本机导入" }] : []),
+    ...(componentLibrary.localIds.size ? [{ key: localGroup, label: componentLibrary.accountScoped ? "账号导入" : "本机导入" }] : []),
     ...[...new Set(entries.map(e => e.category))].sort().map(label => ({ key: categoryKey(label), label })),
   ];
   const matching = sorted.filter(

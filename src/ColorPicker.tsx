@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { usePreferenceKey } from "./workspaceScope";
 import { Check, Plus, Sliders, X } from "lucide-react";
 
 type RGB = { r: number; g: number; b: number };
@@ -35,9 +36,9 @@ function isDarkColor(hex: string): boolean {
   return lum < 0.45;
 }
 
-function loadCustomSwatches(): string[] {
+function loadCustomSwatches(key: string): string[] {
   try {
-    const raw = localStorage.getItem(CUSTOM_SWATCH_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
@@ -48,9 +49,9 @@ function loadCustomSwatches(): string[] {
   }
 }
 
-function saveCustomSwatches(list: string[]) {
+function saveCustomSwatches(key: string, list: string[]) {
   try {
-    localStorage.setItem(CUSTOM_SWATCH_KEY, JSON.stringify(list.slice(0, 12)));
+    localStorage.setItem(key, JSON.stringify(list.slice(0, 12)));
   } catch {
     // Ignore quota errors
   }
@@ -78,8 +79,9 @@ export function RGBColorControl({
 
   const [hexDraft, setHexDraft] = useState(safeHex);
   const [rgbOpen, setRgbOpen] = useState(defaultOpenRgb);
+  const swatchKey = usePreferenceKey(CUSTOM_SWATCH_KEY);
   const [customSwatches, setCustomSwatches] = useState<string[]>(() =>
-    typeof window !== "undefined" ? loadCustomSwatches() : [],
+    typeof window !== "undefined" ? loadCustomSwatches(swatchKey) : [],
   );
 
   useEffect(() => {
@@ -107,13 +109,13 @@ export function RGBColorControl({
     if (customSwatches.includes(lower)) return;
     const next = [lower, ...customSwatches].slice(0, 10);
     setCustomSwatches(next);
-    saveCustomSwatches(next);
+    saveCustomSwatches(swatchKey, next);
   };
 
   const removeCustomSwatch = (hex: string) => {
     const next = customSwatches.filter((c) => c !== hex);
     setCustomSwatches(next);
-    saveCustomSwatches(next);
+    saveCustomSwatches(swatchKey, next);
   };
 
   const channels: Array<{

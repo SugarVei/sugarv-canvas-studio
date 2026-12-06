@@ -26,6 +26,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Undo2,
+  UserRound,
   X,
 } from "lucide-react";
 import { Stage, type StageControls, type StageZoomInfo } from "./Stage";
@@ -51,6 +52,7 @@ import {
 import { useProject } from "./useProject";
 import { useFloatingCards } from "./useFloatingCard";
 import { resolveComponent, useComponentLibrary } from "./useComponentLibrary";
+import { AccountDialog } from "./AccountDialog";
 import type { UiComponent } from "./componentFormat";
 import "./app.css";
 
@@ -69,19 +71,26 @@ function readImage(file: File) {
 
 const titleOf = (s: string) => s.trim() || "未命名网页";
 
-export function App() {
+export function App({ ownerId, accountLabel, sessionIssue }: {
+  ownerId?: string;
+  accountLabel?: string;
+  sessionIssue?: string;
+}) {
   const {
     doc,
     ready,
     status,
     loadError,
+    saveIssue,
+    conflict,
+    downloadDraftBackup,
     change,
     undo,
     redo,
     save,
     canUndo,
     canRedo,
-  } = useProject();
+  } = useProject(ownerId);
 
   const cards = useFloatingCards();
 
@@ -93,6 +102,7 @@ export function App() {
   const [selectedLinkId, setSelectedLinkId] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [confirm, setConfirm] = useState<"blank" | "example" | null>(null);
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState("");
@@ -152,7 +162,7 @@ export function App() {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setNotice(""), 2800);
   }, []);
-  const componentLibrary = useComponentLibrary(message);
+  const componentLibrary = useComponentLibrary(message, ownerId);
 
   useEffect(
     () => () => {
@@ -546,11 +556,8 @@ export function App() {
   }
 
   async function saveNow() {
-    message(
-      (await save())
-        ? "草稿已保存在此浏览器"
-        : "保存失败，请检查浏览器存储空间。",
-    );
+    if (!ready) return;
+    if (await save()) message(ownerId ? "草稿已保存到账号" : "访客草稿已保存在此浏览器");
   }
 
   async function exportNow() {
@@ -611,7 +618,7 @@ export function App() {
 
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.defaultPrevented || e.isComposing) return;
+      if (e.defaultPrevented || e.isComposing || accountOpen) return;
       const t = e.target as HTMLElement;
       const typing = !!t.closest(
         "input,textarea,select,[contenteditable=true]",
@@ -666,11 +673,9 @@ export function App() {
   });
 
   const saveText =
-    status === "saved"
-      ? "已保存"
-      : status === "saving"
-        ? "保存中"
-        : "未保存";
+    !ready && !loadError
+      ? "读取中"
+      : { new: "新草稿", saved: "已保存", saving: "保存中", error: "未保存" }[status];
 
   const safeInsetLeft =
     !cards.isNarrow && leftOpen && !leftCollapsed ? cards.leftCard.width + 20 : 0;
@@ -797,8 +802,9 @@ export function App() {
                   ? " saving"
                   : "")
             }
-            title={`共 ${doc.screens.length} 页 · 草稿${saveText} · 点击立即保存 (Ctrl+S)`}
-            aria-label={`草稿${saveText}，点击立即保存`}
+            title={`共 ${doc.screens.length} 页 · ${saveText} · 点击立即保存 (Ctrl+S)`}
+            aria-label={`${saveText}，点击保存草稿`}
+            disabled={!ready || conflict}
             onClick={saveNow}
           >
             {status === "saving" ? (
@@ -838,7 +844,22 @@ export function App() {
         <div className="glass-capsule capsule-right">
           <button
             type="button"
+            className="account-entry"
+            onClick={() => { setMenu(false); setAccountOpen(true); }}
+            aria-label={ownerId ? `账户设置，${accountLabel}` : "访客试用，登录或注册"}
+            aria-haspopup="dialog"
+            title={ownerId ? `账户设置 · ${accountLabel}` : "访客试用 · 登录或注册"}
+          >
+            <UserRound aria-hidden="true" />
+            {ownerId
+              ? <span className="account-name">{accountLabel}</span>
+              : <span><span className="account-guest-prefix">访客 · </span>登录</span>}
+          </button>
+          <button
+            type="button"
             className={"preview-btn" + (preview ? " is-preview" : "")}
+            aria-label={preview ? "退出预览" : "预览"}
+            disabled={!ready}
             onClick={switchPreview}
           >
             {preview ? <X /> : <Eye />}
@@ -1111,8 +1132,11 @@ export function App() {
         </main>
       ) : (
         <main className="opening">
-          <LoaderCircle className="spin" />
-          正在打开画布…
+          {loadError ? (
+            <button type="button" className="account-retry" onClick={() => window.location.reload()}>
+              重新读取草稿
+            </button>
+          ) : <><LoaderCircle className="spin" />正在打开画布…</>}
         </main>
       )}
 
@@ -1126,10 +1150,26 @@ export function App() {
 
       <div className="announcements" aria-live="polite">
         {notice && <div className="toast">{notice}</div>}
-        {loadError && !notice && (
-          <div className="toast">无法读取本地草稿，请检查浏览器存储权限。</div>
+        {saveIssue && (
+          <div className="toast account-save-error">
+            <span>{saveIssue}</span>
+            {ready && !conflict && <button type="button" onClick={saveNow}>重试保存</button>}
+            {ready && <button type="button" onClick={downloadDraftBackup}>下载草稿备份</button>}
+          </div>
         )}
       </div>
+
+      {accountOpen && (
+        <AccountDialog
+          ownerId={ownerId}
+          accountLabel={accountLabel}
+          sessionIssue={sessionIssue}
+          pendingSave={ready && (status === "saving" || status === "error")}
+          save={save}
+          onBackup={downloadDraftBackup}
+          onClose={() => setAccountOpen(false)}
+        />
+      )}
 
       {confirm && (
         <div className="dialog-shade" onClick={() => setConfirm(null)}>

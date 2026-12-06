@@ -27,10 +27,16 @@ function portableEditor(): Plugin {
         }
       }
       const notices = ["LICENSE","THIRD_PARTY.md","Inter-OFL.txt","PACKAGE_LICENSES.txt"]
-        .map(file => readFileSync(new URL("./library/" + file, import.meta.url), "utf8")).join("\n\n");
+        .map(file => readFileSync(new URL("./library/" + file, import.meta.url), "utf8"));
+      const authPackages = ["@supabase/supabase-js", "@supabase/auth-js", "@supabase/functions-js",
+        "@supabase/postgrest-js", "@supabase/realtime-js", "@supabase/storage-js", "@supabase/phoenix", "iceberg-js"];
+      for (const name of authPackages) {
+        const file = name === "@supabase/phoenix" ? "LICENSE.md" : "LICENSE";
+        notices.push(name + "\n\n" + readFileSync(new URL(`./node_modules/${name}/${file}`, import.meta.url), "utf8"));
+      }
       const charset = '<meta charset="utf-8">';
       if (!html.includes(charset)) throw new Error("Missing UTF-8 charset declaration");
-      const licenseTag = '<script type="text/plain" id="licenses">' + notices.replace(/<\/script/gi, "<\\/script") + "</script>";
+      const licenseTag = '<script type="text/plain" id="licenses">' + notices.join("\n\n").replace(/<\/script/gi, "<\\/script") + "</script>";
       document.source = html.replace(charset, () => charset + licenseTag);
     },
   };

@@ -43,16 +43,20 @@ function readBackup(): Draft | undefined {
   return value ? (JSON.parse(value) as Draft) : undefined;
 }
 
-function validDraft(value: Draft | undefined): value is Draft {
-  if (!value || (value.version !== 1 && value.version !== 2)) return false;
-  if (!Number.isFinite(value.saved) || !value.project) return false;
-  const p = value.project;
+export function validStoredProject(value: unknown): value is Project & Record<string, unknown> {
+  if (!value || typeof value !== "object") return false;
+  const p = value as Partial<Project>;
   if (Array.isArray(p.screens) && p.screens.length > 0) return true;
   return (
     Array.isArray(p.items) &&
     Number.isFinite(p.pages?.desktop?.w) &&
     Number.isFinite(p.pages?.mobile?.w)
   );
+}
+
+function validDraft(value: Draft | undefined): value is Draft {
+  return Boolean(value && (value.version === 1 || value.version === 2) &&
+    Number.isFinite(value.saved) && validStoredProject(value.project));
 }
 
 export async function loadDraft(): Promise<Project | null> {

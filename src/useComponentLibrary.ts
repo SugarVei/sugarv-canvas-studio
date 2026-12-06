@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readComponentFiles, type LibraryEntry, type UiComponent } from "./componentFormat";
 import { loadComponents, saveComponents } from "./storage";
+import { loadAccountComponents, saveAccountComponents } from "./cloudStorage";
 
 declare const __SUGARV_UI_INDEX__: LibraryEntry[];
 const builtIn = __SUGARV_UI_INDEX__;
@@ -27,24 +28,37 @@ export async function resolveComponent(entry: LibraryEntry): Promise<UiComponent
   return { ...info, html: await pending };
 }
 
-export function useComponentLibrary(message: (text: string) => void) {
+export function useComponentLibrary(message: (text: string) => void, ownerId?: string) {
   const [local, setLocal] = useState<UiComponent[]>([]);
   const [busy, setBusy] = useState(false);
+  const session = useRef<{
+    scope?: string;
+    controller: AbortController;
+    importing: boolean;
+    refresh: () => void;
+  } | null>(null);
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     let request = 0;
     const refresh = () => {
       const current = ++request;
-      loadComponents().then(rows => {
-        if (active && current === request) setLocal(rows);
+      const read = ownerId ? loadAccountComponents(ownerId, signal) : loadComponents();
+      read.then(rows => {
+        if (!signal.aborted && current === request) setLocal(rows);
       }).catch(() => {
-        if (active) message("此浏览器暂时无法读取已导入的组件");
+        if (!signal.aborted && current === request) {
+          message(ownerId ? "无法读取账号组件，请检查网络或登录状态。" : "此浏览器暂时无法读取已导入的组件");
+        }
       });
     };
+    session.current = { scope: ownerId, controller, importing: false, refresh };
+    setLocal([]);
+    setBusy(false);
     refresh();
     window.addEventListener("focus", refresh);
-    return () => { active = false; window.removeEventListener("focus", refresh); };
-  }, [message]);
+    return () => { controller.abort(); window.removeEventListener("focus", refresh); };
+  }, [message, ownerId]);
 
   const entries = useMemo(() => {
     const merged = new Map(builtIn.map(entry => [entry.id, entry]));
@@ -56,25 +70,36 @@ export function useComponentLibrary(message: (text: string) => void) {
   }, [local]);
 
   const importFiles = useCallback(async (files: File[]) => {
+    const active = session.current;
+    if (!active || active.scope !== ownerId || active.controller.signal.aborted || active.importing) return false;
+    active.importing = true;
     setBusy(true);
+    const { signal } = active.controller;
     try {
       const components = await readComponentFiles(files);
-      await saveComponents(components);
+      if (signal.aborted || !components.length) return false;
+      if (ownerId) await saveAccountComponents(ownerId, components, signal);
+      else await saveComponents(components);
+      if (signal.aborted) return false;
       setLocal(current => {
         const combined = new Map(current.map(entry => [entry.id, entry]));
         for (const entry of components) combined.set(entry.id, entry);
         return [...combined.values()];
       });
+      active.refresh();
       message(`已导入 ${components.length} 个 UI 组件`);
       return true;
     } catch (error) {
-      message(error instanceof Error && !(error instanceof DOMException)
-        ? error.message : "导入失败，请检查浏览器存储空间");
+      if (!signal.aborted) {
+        message(error instanceof Error && !(error instanceof DOMException)
+          ? error.message : ownerId ? "组件未能保存到账号，请检查网络后重试。" : "导入失败，请检查浏览器存储空间");
+      }
       return false;
     } finally {
-      setBusy(false);
+      active.importing = false;
+      if (!signal.aborted) setBusy(false);
     }
-  }, [message]);
+  }, [message, ownerId]);
   const localIds = useMemo(() => new Set(local.map(entry => entry.id)), [local]);
-  return { entries, localIds, busy, importFiles };
+  return { entries, localIds, busy, importFiles, accountScoped: Boolean(ownerId) };
 }
