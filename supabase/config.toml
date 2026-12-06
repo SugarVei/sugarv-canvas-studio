@@ -1,5 +1,5 @@
 [functions.canvas-register]
-# Registration accepts the project's public API key and applies a server-side quota.
+# Older clients receive an upgrade message. All new accounts use canvas-email.
 verify_jwt = false
 
 [functions.canvas-recovery]
