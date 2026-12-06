@@ -6,3 +6,8 @@ verify_jwt = false
 # Reset accepts a one-time recovery code. Account settings authenticate the user
 # and check their active session inside the function.
 verify_jwt = false
+
+[functions.canvas-email]
+# Signup and reset accept mailbox verification. Binding also authenticates the
+# current legacy Canvas session and requires its password.
+verify_jwt = false
