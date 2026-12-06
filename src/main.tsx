@@ -34,12 +34,15 @@ function CanvasWorkspace() {
   const user = identity.session?.user;
   const owner = user?.app_metadata.canvas_account === true ? user : undefined;
   const handle = owner?.app_metadata.canvas_handle;
+  const email = owner?.app_metadata.canvas_email;
+  const legacyAccount = !!owner && typeof email !== "string";
   return (
     <WorkspaceOwnerContext.Provider value={owner?.id}>
       <App
         key={owner?.id ?? "guest"}
         ownerId={owner?.id}
-        accountLabel={typeof handle === "string" && handle.trim() ? handle : "我的账户"}
+        accountLabel={typeof email === "string" ? email : typeof handle === "string" && handle.trim() ? handle : "我的账户"}
+        legacyAccount={legacyAccount}
         sessionIssue={identity.issue}
       />
     </WorkspaceOwnerContext.Provider>

@@ -71,9 +71,10 @@ function readImage(file: File) {
 
 const titleOf = (s: string) => s.trim() || "未命名网页";
 
-export function App({ ownerId, accountLabel, sessionIssue }: {
+export function App({ ownerId, accountLabel, legacyAccount = false, sessionIssue }: {
   ownerId?: string;
   accountLabel?: string;
+  legacyAccount?: boolean;
   sessionIssue?: string;
 }) {
   const {
@@ -102,7 +103,7 @@ export function App({ ownerId, accountLabel, sessionIssue }: {
   const [selectedLinkId, setSelectedLinkId] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(legacyAccount);
   const [confirm, setConfirm] = useState<"blank" | "example" | null>(null);
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState("");
@@ -1163,6 +1164,7 @@ export function App({ ownerId, accountLabel, sessionIssue }: {
         <AccountDialog
           ownerId={ownerId}
           accountLabel={accountLabel}
+          legacyAccount={legacyAccount}
           sessionIssue={sessionIssue}
           pendingSave={ready && (status === "saving" || status === "error")}
           save={save}

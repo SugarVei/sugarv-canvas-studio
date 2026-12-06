@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type CSSProperties } from "react";
-import { Check, ChevronsRight, Copy, Download, Eye, EyeOff } from "lucide-react";
+import { ChevronsRight, Eye, EyeOff } from "lucide-react";
 
 export function PasswordField({ label, value, onChange, isNew = false, disabled }: {
   label: string; value: string; onChange: (value: string) => void; isNew?: boolean; disabled: boolean;
@@ -18,56 +18,48 @@ export function PasswordField({ label, value, onChange, isNew = false, disabled 
   </div>;
 }
 
-export function RecoveryCard({ code, handle, confirmed, onConfirm }: {
-  code: string; handle: string; confirmed: boolean; onConfirm: (value: boolean) => void;
+export function EmailField({ value, onChange, username = false }: {
+  value: string; onChange: (value: string) => void; username?: boolean;
 }) {
-  const input = useRef<HTMLTextAreaElement>(null);
-  const [copyStatus, setCopyStatus] = useState<"copied" | "manual" | null>(null);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopyStatus("copied");
-    } catch {
-      input.current?.focus();
-      input.current?.select();
-      setCopyStatus("manual");
-    }
-  }
-  function download() {
-    const text = `SugarV Canvas\n用户名：${handle}\n恢复码：${code}\n妥善保存。任何持有此码的人都可以重置该账户的密码。\n`;
-    const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "SugarV-Canvas-恢复码.txt";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  }
-  return <>
-    <div className="account-code-card">
-      <label htmlFor="account-generated-code">你的新恢复码</label>
-      <textarea id="account-generated-code" ref={input} readOnly rows={3} spellCheck={false}
-        value={code} onFocus={e => e.target.select()} />
-      <div className="account-code-actions">
-        <button type="button" onClick={() => void copy()}>{copyStatus === "copied" ? <Check /> : <Copy />}
-          {copyStatus === "copied" ? "已复制" : "复制恢复码"}</button>
-        <button type="button" onClick={download}><Download />下载文本</button>
-      </div>
-      {copyStatus === "manual" && <small role="status">恢复码已选中，请使用系统复制功能。</small>}
-    </div>
-    <label className="account-confirm-code">
-      <input type="checkbox" required checked={confirmed} onChange={e => onConfirm(e.target.checked)} />
-      我已将恢复码保存到安全的地方
-    </label>
-  </>;
+  const id = useId();
+  return <div className="account-field">
+    <label htmlFor={id}>邮箱</label>
+    <input id={id} type="email" name="email" required inputMode="email" autoCapitalize="none"
+      spellCheck={false} autoComplete={username ? "username" : "email"} placeholder="you@example.com"
+      value={value} onChange={e => onChange(e.target.value)} />
+  </div>;
 }
 
-export function LoginSubmit({ busy, warned, disabled }: { busy: boolean; warned: boolean; disabled: boolean }) {
+export function EmailCodeField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const id = useId();
+  const [cursor, setCursor] = useState(0);
+  return <div className="account-field">
+    <label htmlFor={id}>邮箱验证码</label>
+    <div className="account-otp">
+      <div className="account-otp-boxes" aria-hidden="true">
+        {Array.from({ length: 6 }, (_, i) => <span key={i} data-current={i === cursor}>{value[i]}</span>)}
+      </div>
+      <input id={id} name="email-code" type="text" required inputMode="numeric" pattern="[0-9]{6}"
+        autoComplete="one-time-code" spellCheck={false} aria-describedby={id + "-hint"} value={value}
+        onSelect={e => setCursor(Math.min(5, e.currentTarget.selectionStart ?? value.length))}
+        onClick={e => {
+          if (!e.detail) return;
+          const input = e.currentTarget;
+          const rect = input.getBoundingClientRect();
+          const cell = Math.floor(6 * (e.clientX - rect.left) / rect.width);
+          const at = Math.max(0, Math.min(cell, 5, value.length));
+          input.setSelectionRange(at, Math.min(at + 1, value.length));
+        }}
+        onChange={e => onChange(e.target.value.normalize("NFKC").replace(/\D/g, "").slice(0, 6))} />
+    </div>
+    <small id={id + "-hint"}>6 位数字，10 分钟内有效。</small>
+  </div>;
+}
+export function LoginSubmit({ busy, warned, disabled, label }: { busy: boolean; warned: boolean; disabled: boolean; label: string }) {
   const origin = useRef<number | null>(null);
   const suppressClick = useRef(false);
   const [progress, setProgress] = useState(0);
-  return <button type="submit" className="account-slide" disabled={disabled || busy} aria-label={warned ? "仍然登录" : "登录"}
+  return <button type="submit" className="account-slide" disabled={disabled || busy} aria-label={(warned ? "仍然" : "") + label}
     style={{ "--progress": progress } as CSSProperties}
     onPointerDown={e => {
       if (!e.isPrimary || e.button !== 0) return;
@@ -92,6 +84,6 @@ export function LoginSubmit({ busy, warned, disabled }: { busy: boolean; warned:
       suppressClick.current = false;
     }}>
     <span className="account-slide-thumb" aria-hidden="true"><ChevronsRight size={22} /></span>
-    <span>{busy ? "正在登录…" : warned ? "仍然登录" : "点击或向右滑动登录"}</span>
+    <span>{busy ? "正在验证…" : (warned ? "仍然" : "点击或向右滑动") + label}</span>
   </button>;
 }

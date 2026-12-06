@@ -1,27 +1,37 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ChevronRight, KeyRound, PanelsTopLeft, UserRound, X } from "lucide-react";
-import { signInAccount, registerAccount, signOutAccount } from "./canvasAuth";
-import { createRecoveryCode, getRecoveryStatus, replaceRecoveryCode, resetAccountPassword } from "./canvasRecovery";
-import { normalizeHandle, validatePassword } from "../supabase/functions/_shared/canvasIdentity";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, ChevronRight, Mail, PanelsTopLeft, X } from "lucide-react";
+import {
+  completeEmailBinding,
+  completeEmailReset,
+  completeEmailSignup,
+  requestEmailCode,
+  signInAccount,
+  signInLegacyAccount,
+  signOutAccount,
+} from "./canvasAuth";
+import { validatePassword } from "../supabase/functions/_shared/canvasIdentity";
 import AccountArt from "./account/AccountArt";
-import { LoginSubmit, PasswordField, RecoveryCard } from "./account/AccountFields";
+import { EmailCodeField, EmailField, LoginSubmit, PasswordField } from "./account/AccountFields";
 
-type Screen = "login" | "register" | "register-code" | "forgot" | "account" | "verify" | "replace-code";
+type Purpose = "signup" | "reset" | "bind";
+type Screen = Purpose | "login" | "legacy" | "account";
+type Verification = { email: string; resendAt: number };
 
 const titles: Record<Screen, string> = {
-  login: "登录工作台", register: "创建账户", "register-code": "保存恢复码", forgot: "找回密码",
-  account: "我的账户", verify: "账户恢复码", "replace-code": "保存新恢复码",
+  login: "邮箱登录", signup: "创建账户", reset: "找回密码", account: "我的账户",
+  legacy: "验证旧账户", bind: "绑定邮箱",
 };
 
-function errorText(error: unknown, fallback: string) {
+function errorText(error: unknown) {
   const message = error instanceof Error ? error.message : "";
   if (/fetch|network|timeout|load failed|abort/i.test(message)) return "无法连接账号服务，请检查网络后重试。";
-  return /[\u4e00-\u9fff]/u.test(message) ? message : fallback;
+  return /[\u4e00-\u9fff]/u.test(message) ? message : "操作未完成，请稍后重试。";
 }
 
 type Props = {
   ownerId?: string;
   accountLabel?: string;
+  legacyAccount?: boolean;
   sessionIssue?: string;
   pendingSave: boolean;
   save: () => Promise<boolean>;
@@ -29,21 +39,25 @@ type Props = {
   onClose: () => void;
 };
 
-export function AccountDialog({ ownerId, accountLabel, sessionIssue, pendingSave, save, onBackup, onClose }: Props) {
+export function AccountDialog({ ownerId, accountLabel, legacyAccount, sessionIssue, pendingSave, save, onBackup, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const [screen, setScreen] = useState<Screen>(ownerId ? "account" : "login");
-  const [identifier, setIdentifier] = useState("");
+  const [screen, setScreen] = useState<Screen>(ownerId ? (legacyAccount ? "bind" : "account") : "login");
+  const [email, setEmail] = useState("");
+  const [handle, setHandle] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
-  const [recovery, setRecovery] = useState("");
-  const [confirmedCode, setConfirmedCode] = useState(false);
-  const [hasCode, setHasCode] = useState<boolean | null>(null);
+  const [code, setCode] = useState("");
+  const [verification, setVerification] = useState<Verification | null>(null);
+  const [now, setNow] = useState(Date.now);
   const [issue, setIssue] = useState(sessionIssue ?? "");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
   const [allowUnsaved, setAllowUnsaved] = useState(false);
   const lock = useRef(false);
+  const isVerifying = verification !== null;
+  const remaining = verification ? Math.max(0, Math.ceil((verification.resendAt - now) / 1000)) : 0;
+  const newPassword = isVerifying && (screen === "signup" || screen === "reset");
 
   useEffect(() => {
     const node = dialog.current;
@@ -54,22 +68,56 @@ export function AccountDialog({ ownerId, accountLabel, sessionIssue, pendingSave
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
     if (dialog.current) dialog.current.scrollTop = 0;
-  }, [screen]);
+  }, [screen, isVerifying]);
 
   useEffect(() => {
-    if (!ownerId) return;
-    let active = true;
-    getRecoveryStatus().then(value => {
-      if (active) setHasCode(current => current ?? value);
-    }).catch(() => {
-      if (active) setIssue("暂时无法读取恢复码状态，可稍后重试。");
-    });
-    return () => { active = false; };
-  }, [ownerId]);
+    if (!verification) return;
+    const timer = window.setInterval(() => {
+      const time = Date.now();
+      setNow(time);
+      if (time >= verification.resendAt) window.clearInterval(timer);
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [verification]);
 
-  function navigate(next: Screen) {
-    setIssue(""); setInfo(""); setRecovery(""); setConfirmedCode(false); setAllowUnsaved(false);
+  const navigate = useCallback((next: Screen) => {
+    setIssue(""); setInfo(""); setCode(""); setVerification(null); setAllowUnsaved(false);
     setPassword(""); setConfirmation(""); setScreen(next);
+  }, []);
+
+  useEffect(() => {
+    // Binding updates the same account in every open tab, without remounting the editor.
+    if (screen === "bind" && ownerId && legacyAccount === false) {
+      navigate("account");
+      setInfo("邮箱已绑定。今后可用此邮箱登录，原有草稿和组件已保留。");
+    }
+  }, [screen, ownerId, legacyAccount, navigate]);
+
+  async function maySwitchWorkspace() {
+    if (!pendingSave || allowUnsaved || await save()) return true;
+    setAllowUnsaved(true);
+    return false;
+  }
+
+  async function sendCode(purpose: Purpose) {
+    const address = (verification?.email ?? email).trim();
+    await requestEmailCode(purpose, address, purpose === "bind" ? password : undefined);
+    const time = Date.now();
+    setCode(""); setNow(time); setVerification({ email: address, resendAt: time + 60_000 });
+  }
+
+  async function resend() {
+    if (lock.current || !verification || remaining || (screen !== "signup" && screen !== "reset" && screen !== "bind")) return;
+    lock.current = true;
+    setBusy(true); setIssue(""); setInfo("");
+    try {
+      await sendCode(screen);
+      setInfo("请查看新邮件，使用最新的验证码。");
+    } catch (error) {
+      setIssue(errorText(error));
+    } finally {
+      lock.current = false; setBusy(false);
+    }
   }
 
   async function submit(event: FormEvent) {
@@ -78,49 +126,49 @@ export function AccountDialog({ ownerId, accountLabel, sessionIssue, pendingSave
     lock.current = true;
     setBusy(true); setIssue(""); setInfo("");
     try {
-      if (!ownerId) normalizeHandle(identifier);
-      if (screen === "register" || screen === "forgot") validatePassword(password);
-      if (screen === "register" || screen === "verify") {
-        setRecovery(createRecoveryCode()); setConfirmedCode(false);
-        setScreen(screen === "register" ? "register-code" : "replace-code");
+      if (screen === "login" || screen === "legacy" || screen === "account") {
+        if (!(await maySwitchWorkspace())) return;
+        if (screen === "account") await signOutAccount();
+        else if (screen === "legacy") await signInLegacyAccount(handle.trim(), password);
+        else await signInAccount(email.trim(), password);
         return;
       }
-      if (screen === "forgot") {
-        if (password !== confirmation) throw new Error("两次输入的新密码不一致。");
-        await resetAccountPassword(identifier, recovery.trim(), password);
+      if (!verification) {
+        await sendCode(screen);
+        return;
+      }
+      if (code.length !== 6) throw new Error("请输入邮件中的 6 位验证码。");
+      if (newPassword) {
+        validatePassword(password);
+        if (password !== confirmation) throw new Error("两次输入的密码不一致。");
+      }
+      if (screen === "signup") {
+        if (!(await maySwitchWorkspace())) return;
+        await completeEmailSignup(verification.email, code, password);
         navigate("login");
-        setInfo("密码已更新，使用过的恢复码已失效。请用新密码登录，再到「我的账户」领取新恢复码。");
-        return;
+        setInfo("邮箱已验证，账户已创建。请使用邮箱和密码登录。");
+      } else if (screen === "reset") {
+        await completeEmailReset(verification.email, code, password);
+        navigate("login");
+        setInfo("密码已更新，请使用新密码登录。");
+      } else {
+        await completeEmailBinding(verification.email, code);
       }
-      if ((screen === "register-code" || screen === "replace-code") && !confirmedCode) return;
-      if (screen === "replace-code") {
-        await replaceRecoveryCode(password, recovery);
-        setHasCode(true); navigate("account"); setInfo("新恢复码已启用。");
-        return;
-      }
-      if (pendingSave && !allowUnsaved && !(await save())) {
-        setAllowUnsaved(true);
-        return;
-      }
-      if (screen === "account") await signOutAccount();
-      else if (screen === "register-code") await registerAccount(identifier, password, recovery);
-      else await signInAccount(identifier, password);
     } catch (error) {
-      setIssue(errorText(error, "操作未完成，请稍后重试。"));
+      setIssue(errorText(error));
     } finally {
-      lock.current = false;
-      setBusy(false);
+      lock.current = false; setBusy(false);
     }
   }
 
-  const generating = screen === "register-code" || screen === "replace-code";
-  const showHandle = screen === "login" || screen === "register" || screen === "forgot";
-  const back = screen === "register-code" ? "register" : screen === "replace-code" ? "verify"
-    : screen === "verify" ? "account" : "login";
-  const actions = {
-    account: "退出登录", register: "下一步", "register-code": "创建账户并登录",
-    forgot: "重置密码", verify: "生成新恢复码", "replace-code": "启用新恢复码",
-  };
+  const loggingIn = screen === "login" || screen === "legacy";
+  const title = !verification ? titles[screen] : screen === "signup" ? "验证邮箱并创建账户"
+    : screen === "reset" ? "设置新密码" : "验证绑定邮箱";
+  const sendLabel = screen === "reset" ? "发送重置验证码" : "发送邮箱验证码";
+  const action = screen === "account" ? "退出登录" : !verification ? sendLabel
+    : screen === "signup" ? "验证并创建账户" : screen === "reset" ? "保存新密码" : "验证并绑定邮箱";
+  const back = verification ? screen : screen === "bind" ? "account" : "login";
+
   return (
     <dialog className="account-dialog" ref={dialog} aria-labelledby="account-dialog-title"
       onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}>
@@ -129,70 +177,78 @@ export function AccountDialog({ ownerId, accountLabel, sessionIssue, pendingSave
           <section className="account-panel">
             {screen !== "login" && screen !== "account" && (
               <button type="button" className="account-back" disabled={busy} onClick={() => navigate(back)}>
-                <ArrowLeft size={15} />{back === "login" ? "返回登录" : back === "account" ? "返回我的账户" : "返回上一步"}
+                <ArrowLeft size={15} />{verification ? "修改邮箱" : screen === "bind" ? "返回我的账户" : "返回邮箱登录"}
               </button>
             )}
             <button className="account-close" type="button" aria-label="关闭账户窗口" disabled={busy} onClick={onClose}><X size={19} /></button>
-            <div className="account-stage" key={screen}>
+            <div className="account-stage" key={screen + String(isVerifying)}>
               <div className="account-heading">
                 <span className="account-brand"><PanelsTopLeft size={25} strokeWidth={1.9} aria-hidden="true" /> SugarV Canvas</span>
-                <h2 id="account-dialog-title" ref={heading} tabIndex={-1}>{titles[screen]}</h2>
+                <h2 id="account-dialog-title" ref={heading} tabIndex={-1}>{title}</h2>
               </div>
               <form onSubmit={submit}>
                 <fieldset disabled={busy}>
-                  {screen === "account" && (
-                    <>
-                      <div className="account-identity"><UserRound size={19} /><strong>{accountLabel}</strong></div>
-                      <p>画布草稿和导入的组件保存在此账户。</p>
-                      <button type="button" className="account-manage-code" onClick={() => navigate("verify")}>
-                        <KeyRound size={19} /><span>{hasCode === true ? "更换恢复码" : hasCode === false ? "领取恢复码" : "管理恢复码"}</span><ChevronRight size={17} />
-                      </button>
-                      {hasCode === false && <small>先领取恢复码，忘记密码时可用它找回账户。</small>}
-                    </>
-                  )}
-                  {screen === "forgot" && <p>使用此前保存的恢复码，为你的 Canvas 账户设置新密码。</p>}
-                  {screen === "verify" && <p>启用新恢复码时需要核验当前密码。新码生效后，原恢复码会失效。</p>}
-                  {generating && <>
-                    <p>请离线保存这张恢复码。它只显示一次，持有它的人可以重置你的密码。</p>
-                    <RecoveryCard code={recovery} handle={accountLabel && ownerId ? accountLabel : identifier.trim()}
-                      confirmed={confirmedCode} onConfirm={setConfirmedCode} />
+                  {screen === "account" && <>
+                    <div className="account-identity"><Mail size={19} /><strong>{accountLabel}</strong></div>
+                    <p>画布草稿和导入的组件保存在此账户。</p>
+                    {legacyAccount && <button type="button" className="account-binding" onClick={() => navigate("bind")}>
+                      <span>绑定真实邮箱</span><ChevronRight size={17} />
+                    </button>}
                   </>}
-                  {showHandle && (
+                  {screen === "legacy" && <>
+                    <p>使用原用户名和密码验证身份，再绑定自己的邮箱。已有的草稿和组件会保留。</p>
                     <div className="account-field">
-                      <label htmlFor="canvas-handle">用户名</label>
-                      <input id="canvas-handle" required autoComplete="username" autoCapitalize="none" spellCheck={false}
-                        name="username" value={identifier} onChange={e => setIdentifier(e.target.value)} placeholder="输入用户名"
-                        aria-describedby={screen === "register" ? "canvas-handle-hint" : undefined} />
-                      {screen === "register" && <small id="canvas-handle-hint">3–24 个字符，可用中英文、数字、下划线或短横线。</small>}
+                      <label htmlFor="canvas-old-handle">原用户名</label>
+                      <input id="canvas-old-handle" required autoComplete="username" autoCapitalize="none" spellCheck={false}
+                        name="username" value={handle} onChange={e => setHandle(e.target.value)} placeholder="输入旧账户的用户名" />
                     </div>
-                  )}
-                  {screen === "forgot" && (
-                    <div className="account-field">
-                      <label htmlFor="canvas-recovery">恢复码</label>
-                      <input id="canvas-recovery" required autoComplete="off" autoCapitalize="none" spellCheck={false}
-                        name="recovery-code" value={recovery} onChange={e => setRecovery(e.target.value)} placeholder="输入或粘贴已保存的恢复码" />
-                    </div>
-                  )}
-                  {(showHandle || screen === "verify") &&
-                    <PasswordField label={screen === "forgot" ? "新密码" : screen === "verify" ? "当前密码" : "密码"}
-                      isNew={screen === "register" || screen === "forgot"} value={password} onChange={setPassword} disabled={busy} />}
-                  {screen === "forgot" && <PasswordField label="确认新密码" isNew value={confirmation} onChange={setConfirmation} disabled={busy} />}
+                  </>}
+                  {!verification && screen === "signup" && <p>使用你能收取邮件的邮箱创建 Canvas 账户。</p>}
+                  {!verification && screen === "reset" && <p>输入注册邮箱，接收用于重置密码的验证码。</p>}
+                  {!verification && screen === "bind" && <p>为旧账户「{accountLabel}」绑定可收信的邮箱，以后可用邮箱登录和找回密码。</p>}
+                  {!verification && screen !== "legacy" && screen !== "account" &&
+                    <EmailField value={email} onChange={setEmail} username={screen === "login"} />}
+                  {verification && <>
+                    <p className="account-mail-notice">
+                      {screen === "reset" ? "若此邮箱已注册，请查收我们发往 " : "请查收我们发往 "}
+                      <strong>{verification.email}</strong> 的验证码邮件。
+                    </p>
+                    <EmailCodeField value={code} onChange={setCode} />
+                    <button type="button" className="account-resend" disabled={busy || remaining > 0} onClick={() => void resend()}>
+                      {remaining ? `${remaining} 秒后可重新发送` : "重新发送验证码"}
+                    </button>
+                  </>}
+                  {(loggingIn || (screen === "bind" && !verification) || newPassword) &&
+                    <PasswordField label={newPassword ? (screen === "reset" ? "新密码" : "设置密码")
+                      : screen === "bind" || screen === "legacy" ? "原账户密码" : "密码"}
+                      isNew={newPassword} value={password} onChange={setPassword} disabled={busy} />}
+                  {newPassword && <PasswordField label={screen === "reset" ? "确认新密码" : "确认密码"}
+                    isNew value={confirmation} onChange={setConfirmation} disabled={busy} />}
                   {issue && <p className="account-error" role="alert">{issue}</p>}
                   {info && <p className="account-info" role="status">{info}</p>}
                   {allowUnsaved && <div className="account-unsaved" role="alert">
                     当前草稿未保存。切换空间前可先<button type="button" onClick={onBackup}>下载备份</button>。
                   </div>}
-                  {screen === "login" ? <LoginSubmit busy={busy} warned={allowUnsaved} disabled={!identifier.trim() || !password} />
-                    : <button className="account-submit" type="submit" disabled={busy || (generating && !confirmedCode)}>
-                        {busy ? "处理中…" : (allowUnsaved ? "仍然" : "") + actions[screen]}
+                  {loggingIn ? <LoginSubmit busy={busy} warned={allowUnsaved} disabled={!(screen === "legacy" ? handle : email).trim() || !password}
+                    label={screen === "legacy" ? "验证旧账户" : "登录"} />
+                    : <button className="account-submit" type="submit" disabled={busy || (isVerifying && code.length !== 6)}>
+                        {busy ? "处理中…" : (allowUnsaved ? "仍然" : "") + action}
                       </button>}
                 </fieldset>
               </form>
+              {screen === "signup" && verification && (
+                <button type="button" className="account-legacy-link" disabled={busy} onClick={() => navigate("login")}>
+                  这个邮箱已注册？直接登录 <ChevronRight size={14} />
+                </button>
+              )}
               {screen === "login" && <>
                 <div className="account-secondary">
-                  <button type="button" disabled={busy} onClick={() => navigate("register")}>创建账户</button>
-                  <button type="button" disabled={busy} onClick={() => navigate("forgot")}>忘记密码？</button>
+                  <button type="button" disabled={busy} onClick={() => navigate("signup")}>创建账户</button>
+                  <button type="button" disabled={busy} onClick={() => navigate("reset")}>忘记密码？</button>
                 </div>
+                <button type="button" className="account-legacy-link" disabled={busy} onClick={() => navigate("legacy")}>
+                  旧用户名账户绑定邮箱 <ChevronRight size={14} />
+                </button>
                 <div className="account-guest"><span>访客草稿仅保存在此浏览器。</span>
                   <button type="button" disabled={busy} onClick={onClose}>继续以访客试用</button>
                 </div>
