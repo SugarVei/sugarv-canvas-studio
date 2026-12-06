@@ -26,7 +26,6 @@ import {
   SlidersHorizontal,
   Smartphone,
   Undo2,
-  UserRound,
   X,
 } from "lucide-react";
 import { Stage, type StageControls, type StageZoomInfo } from "./Stage";
@@ -53,6 +52,8 @@ import { useProject } from "./useProject";
 import { useFloatingCards } from "./useFloatingCard";
 import { resolveComponent, useComponentLibrary } from "./useComponentLibrary";
 import { AccountDialog } from "./AccountDialog";
+import { CanvasAvatar, CanvasAvatarPicker } from "./account/CanvasAvatar";
+import { useAccountAvatar } from "./account/useAccountAvatar";
 import type { UiComponent } from "./componentFormat";
 import "./app.css";
 
@@ -72,8 +73,8 @@ function readImage(file: File) {
 const titleOf = (s: string) => s.trim() || "未命名网页";
 
 export function App({ ownerId, accountLabel, legacyAccount = false, sessionIssue }: {
-  ownerId?: string;
-  accountLabel?: string;
+  ownerId: string;
+  accountLabel: string;
   legacyAccount?: boolean;
   sessionIssue?: string;
 }) {
@@ -104,6 +105,8 @@ export function App({ ownerId, accountLabel, legacyAccount = false, sessionIssue
   const [preview, setPreview] = useState(false);
   const [menu, setMenu] = useState(false);
   const [accountOpen, setAccountOpen] = useState(legacyAccount);
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+  const profile = useAccountAvatar(ownerId);
   const [confirm, setConfirm] = useState<"blank" | "example" | null>(null);
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState("");
@@ -558,7 +561,7 @@ export function App({ ownerId, accountLabel, legacyAccount = false, sessionIssue
 
   async function saveNow() {
     if (!ready) return;
-    if (await save()) message(ownerId ? "草稿已保存到账号" : "访客草稿已保存在此浏览器");
+    if (await save()) message("草稿已保存到账号");
   }
 
   async function exportNow() {
@@ -847,14 +850,12 @@ export function App({ ownerId, accountLabel, legacyAccount = false, sessionIssue
             type="button"
             className="account-entry"
             onClick={() => { setMenu(false); setAccountOpen(true); }}
-            aria-label={ownerId ? `账户设置，${accountLabel}` : "访客试用，登录或注册"}
+            aria-label={`账户设置，${accountLabel}`}
             aria-haspopup="dialog"
-            title={ownerId ? `账户设置 · ${accountLabel}` : "访客试用 · 登录或注册"}
+            title={`账户设置 · ${accountLabel}`}
           >
-            <UserRound aria-hidden="true" />
-            {ownerId
-              ? <span className="account-name">{accountLabel}</span>
-              : <span><span className="account-guest-prefix">访客 · </span>登录</span>}
+            <CanvasAvatar avatar={profile.avatar} label={accountLabel} />
+            <span className="account-name">{accountLabel}</span>
           </button>
           <button
             type="button"
@@ -1164,6 +1165,10 @@ export function App({ ownerId, accountLabel, legacyAccount = false, sessionIssue
         <AccountDialog
           ownerId={ownerId}
           accountLabel={accountLabel}
+          avatar={profile.avatar}
+          onChangeAvatar={() => setAvatarPickerOpen(true)}
+          avatarLoadFailed={profile.loadFailed}
+          onReloadAvatar={profile.reload}
           legacyAccount={legacyAccount}
           sessionIssue={sessionIssue}
           pendingSave={ready && (status === "saving" || status === "error")}
@@ -1172,6 +1177,9 @@ export function App({ ownerId, accountLabel, legacyAccount = false, sessionIssue
           onClose={() => setAccountOpen(false)}
         />
       )}
+
+      {avatarPickerOpen && <CanvasAvatarPicker currentAvatar={profile.avatar}
+        onSave={profile.save} onClose={() => setAvatarPickerOpen(false)} />}
 
       {confirm && (
         <div className="dialog-shade" onClick={() => setConfirm(null)}>

@@ -4,9 +4,32 @@ import { canvasEmailIdentity, normalizeCanvasEmail } from "../supabase/functions
 
 export const url = import.meta.env.VITE_CANVAS_SUPABASE_URL || "https://yhtrifqtjcnhynpyndbz.supabase.co";
 export const publishableKey = import.meta.env.VITE_CANVAS_SUPABASE_KEY || "sb_publishable_ARcJifW_WeVgG_i6VBNtvQ_Bq_blHXj";
+export const authStorageKey = "sugarv-canvas:auth:v1";
+export const workspaceConnectionIssue = "canvas-workspace-connection-issue";
 export const authClient = createClient(url, publishableKey, {
-  auth: { storageKey: "sugarv-canvas:auth:v1", detectSessionInUrl: false },
+  auth: { storageKey: authStorageKey, detectSessionInUrl: false },
 });
+
+export type WorkspaceIdentity = { id: string; email: string | null; handle: string | null };
+
+export async function verifyWorkspaceSession(accessToken: string, signal: AbortSignal): Promise<WorkspaceIdentity | null> {
+  // The RPC checks the current membership and auth.sessions row, including revocation.
+  const response = await fetch(url + "/rest/v1/rpc/canvas_workspace_session", {
+    method: "POST", cache: "no-store", signal,
+    headers: { apikey: publishableKey, Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (response.status === 401 || response.status === 403) return null;
+  if (!response.ok) throw new Error("无法验证账户会话。");
+  const text = await response.text();
+  const value = text ? JSON.parse(text) : null;
+  if (value === null) return null;
+  if (typeof value.id !== "string" || !(value.email === null || typeof value.email === "string") ||
+      !(value.handle === null || typeof value.handle === "string") || !(value.email || value.handle)) {
+    throw new Error("无法读取账号信息。");
+  }
+  return { id: value.id, email: value.email, handle: value.handle };
+}
 
 async function signInWithIdentity(email: string, password: string, invalidMessage: string) {
   const { data, error } = await authClient.auth.signInWithPassword({ email, password });
@@ -97,5 +120,19 @@ export async function getAccountClient(ownerId: string) {
   }
   // Bind each request to the session that initiated it, including in-flight saves
   // from a tab that is about to receive another user's sign-in event.
-  return createClient(url, publishableKey, { accessToken: async () => session.access_token });
+  return createClient(url, publishableKey, {
+    accessToken: async () => session.access_token,
+    global: {
+      fetch: async (input, init) => {
+        try {
+          const result = await fetch(input, init);
+          if (result.status === 401 || result.status === 403) window.dispatchEvent(new Event(workspaceConnectionIssue));
+          return result;
+        } catch (error) {
+          if (!init?.signal?.aborted) window.dispatchEvent(new Event(workspaceConnectionIssue));
+          throw error;
+        }
+      },
+    },
+  });
 }

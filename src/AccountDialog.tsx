@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ChevronRight, Mail, PanelsTopLeft, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, PanelsTopLeft, X } from "lucide-react";
 import {
   completeEmailBinding,
   completeEmailReset,
@@ -11,6 +11,7 @@ import {
 } from "./canvasAuth";
 import { validatePassword } from "../supabase/functions/_shared/canvasIdentity";
 import AccountArt from "./account/AccountArt";
+import { CanvasAvatar } from "./account/CanvasAvatar";
 import { EmailCodeField, EmailField, LoginSubmit, PasswordField } from "./account/AccountFields";
 
 type Purpose = "signup" | "reset" | "bind";
@@ -33,13 +34,19 @@ type Props = {
   accountLabel?: string;
   legacyAccount?: boolean;
   sessionIssue?: string;
-  pendingSave: boolean;
-  save: () => Promise<boolean>;
-  onBackup: () => void;
-  onClose: () => void;
+  onRetrySession?: () => void;
+  pendingSave?: boolean;
+  save?: () => Promise<boolean>;
+  onBackup?: () => void;
+  onClose?: () => void;
+  avatar?: string | null;
+  onChangeAvatar?: () => void;
+  avatarLoadFailed?: boolean;
+  onReloadAvatar?: () => void;
 };
 
-export function AccountDialog({ ownerId, accountLabel, legacyAccount, sessionIssue, pendingSave, save, onBackup, onClose }: Props) {
+export function AccountDialog({ ownerId, accountLabel, legacyAccount, sessionIssue, onRetrySession,
+  pendingSave, save, onBackup, onClose, avatar, onChangeAvatar, avatarLoadFailed, onReloadAvatar }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [screen, setScreen] = useState<Screen>(ownerId ? (legacyAccount ? "bind" : "account") : "login");
@@ -50,7 +57,7 @@ export function AccountDialog({ ownerId, accountLabel, legacyAccount, sessionIss
   const [code, setCode] = useState("");
   const [verification, setVerification] = useState<Verification | null>(null);
   const [now, setNow] = useState(Date.now);
-  const [issue, setIssue] = useState(sessionIssue ?? "");
+  const [issue, setIssue] = useState("");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
   const [allowUnsaved, setAllowUnsaved] = useState(false);
@@ -94,7 +101,7 @@ export function AccountDialog({ ownerId, accountLabel, legacyAccount, sessionIss
   }, [screen, ownerId, legacyAccount, navigate]);
 
   async function maySwitchWorkspace() {
-    if (!pendingSave || allowUnsaved || await save()) return true;
+    if (!pendingSave || allowUnsaved || await save?.()) return true;
     setAllowUnsaved(true);
     return false;
   }
@@ -169,9 +176,7 @@ export function AccountDialog({ ownerId, accountLabel, legacyAccount, sessionIss
     : screen === "signup" ? "验证并创建账户" : screen === "reset" ? "保存新密码" : "验证并绑定邮箱";
   const back = verification ? screen : screen === "bind" ? "account" : "login";
 
-  return (
-    <dialog className="account-dialog" ref={dialog} aria-labelledby="account-dialog-title"
-      onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}>
+  const content = (
       <div className="account-layout">
         <AccountArt>
           <section className="account-panel">
@@ -180,7 +185,7 @@ export function AccountDialog({ ownerId, accountLabel, legacyAccount, sessionIss
                 <ArrowLeft size={15} />{verification ? "修改邮箱" : screen === "bind" ? "返回我的账户" : "返回邮箱登录"}
               </button>
             )}
-            <button className="account-close" type="button" aria-label="关闭账户窗口" disabled={busy} onClick={onClose}><X size={19} /></button>
+            {ownerId && <button className="account-close" type="button" aria-label="关闭账户窗口" disabled={busy} onClick={onClose}><X size={19} /></button>}
             <div className="account-stage" key={screen + String(isVerifying)}>
               <div className="account-heading">
                 <span className="account-brand"><PanelsTopLeft size={25} strokeWidth={1.9} aria-hidden="true" /> SugarV Canvas</span>
@@ -189,7 +194,12 @@ export function AccountDialog({ ownerId, accountLabel, legacyAccount, sessionIss
               <form onSubmit={submit}>
                 <fieldset disabled={busy}>
                   {screen === "account" && <>
-                    <div className="account-identity"><Mail size={19} /><strong>{accountLabel}</strong></div>
+                    <button className="account-profile" type="button" onClick={onChangeAvatar} aria-label="更换头像">
+                      <CanvasAvatar avatar={avatar ?? null} label={accountLabel ?? ""} />
+                      <span><strong>{accountLabel}</strong><small>更换头像</small></span>
+                      <ChevronRight size={17} aria-hidden="true" />
+                    </button>
+                    {avatarLoadFailed && <p role="status" className="account-avatar-issue">头像未能加载。<button type="button" onClick={onReloadAvatar}>重试</button></p>}
                     <p>画布草稿和导入的组件保存在此账户。</p>
                     {legacyAccount && <button type="button" className="account-binding" onClick={() => navigate("bind")}>
                       <span>绑定真实邮箱</span><ChevronRight size={17} />
@@ -224,6 +234,9 @@ export function AccountDialog({ ownerId, accountLabel, legacyAccount, sessionIss
                       isNew={newPassword} value={password} onChange={setPassword} disabled={busy} />}
                   {newPassword && <PasswordField label={screen === "reset" ? "确认新密码" : "确认密码"}
                     isNew value={confirmation} onChange={setConfirmation} disabled={busy} />}
+                  {screen === "login" && sessionIssue && <div className="account-error" role="status">
+                    {sessionIssue} {onRetrySession && <button type="button" className="account-revalidate" onClick={onRetrySession}>重新验证</button>}
+                  </div>}
                   {issue && <p className="account-error" role="alert">{issue}</p>}
                   {info && <p className="account-info" role="status">{info}</p>}
                   {allowUnsaved && <div className="account-unsaved" role="alert">
@@ -249,14 +262,13 @@ export function AccountDialog({ ownerId, accountLabel, legacyAccount, sessionIss
                 <button type="button" className="account-legacy-link" disabled={busy} onClick={() => navigate("legacy")}>
                   旧用户名账户绑定邮箱 <ChevronRight size={14} />
                 </button>
-                <div className="account-guest"><span>访客草稿仅保存在此浏览器。</span>
-                  <button type="button" disabled={busy} onClick={onClose}>继续以访客试用</button>
-                </div>
               </>}
             </div>
           </section>
         </AccountArt>
       </div>
-    </dialog>
   );
+  if (!ownerId) return <main className="account-dialog" aria-labelledby="account-dialog-title">{content}</main>;
+  return <dialog className="account-dialog" ref={dialog} aria-labelledby="account-dialog-title"
+    onCancel={event => { event.preventDefault(); if (!busy) onClose?.(); }}>{content}</dialog>;
 }

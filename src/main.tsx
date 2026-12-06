@@ -1,52 +1,53 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, type SyntheticEvent } from "react";
 import { createRoot } from "react-dom/client";
-import type { Session } from "@supabase/supabase-js";
 import { App } from "./App";
-import { authClient } from "./canvasAuth";
+import { AccountDialog } from "./AccountDialog";
+import { signOutAccount } from "./canvasAuth";
+import { useWorkspaceGate } from "./useWorkspaceGate";
 import { WorkspaceOwnerContext } from "./workspaceScope";
 import "./account.css";
 
-function CanvasWorkspace() {
-  const [identity, setIdentity] = useState<{ session: Session | null; issue?: string } | null>(null);
+function SessionCover({ issue, retry }: { issue?: string; retry: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    let active = true;
-    let changed = false;
-    const { data } = authClient.auth.onAuthStateChange((event, session) => {
-      if (!active || (changed && event === "INITIAL_SESSION")) return;
-      if (event !== "INITIAL_SESSION") changed = true;
-      setIdentity({ session });
-    });
-    // The session can change in a different tab while the initial read is pending.
-    const restoreFailed = () => {
-      if (active && !changed) setIdentity({
-        session: null,
-        issue: "暂时无法恢复登录，请检查网络后重新登录。",
-      });
-    };
-    authClient.auth.getSession().then(({ data, error }) => {
-      if (error) return restoreFailed();
-      if (active && !changed) setIdentity({ session: data.session });
-    }).catch(restoreFailed);
-    return () => { active = false; data.subscription.unsubscribe(); };
+    const node = dialog.current;
+    node?.showModal();
+    return () => node?.close();
   }, []);
 
-  if (!identity) return <main className="account-opening" role="status">正在打开工作台…</main>;
-  const user = identity.session?.user;
-  const owner = user?.app_metadata.canvas_account === true ? user : undefined;
-  const handle = owner?.app_metadata.canvas_handle;
-  const email = owner?.app_metadata.canvas_email;
-  const legacyAccount = !!owner && typeof email !== "string";
+  // The editor also has document-level shortcuts and drag handlers. Keep events
+  // from reaching them while its state is held for the current account.
+  const stop = (e: SyntheticEvent) => e.stopPropagation();
   return (
-    <WorkspaceOwnerContext.Provider value={owner?.id}>
-      <App
-        key={owner?.id ?? "guest"}
-        ownerId={owner?.id}
-        accountLabel={typeof email === "string" ? email : typeof handle === "string" && handle.trim() ? handle : "我的账户"}
-        legacyAccount={legacyAccount}
-        sessionIssue={identity.issue}
-      />
-    </WorkspaceOwnerContext.Provider>
+    <dialog ref={dialog} className="account-dialog" aria-label="验证登录状态"
+      onCancel={event => event.preventDefault()}
+      onKeyDown={stop} onKeyUp={stop} onPointerDown={stop} onPointerMove={stop} onPointerUp={stop}>
+      <main className="account-opening">
+        <p role="status">{issue || "正在验证登录状态…"}</p>
+        {issue && <div>
+          <button type="button" className="account-retry" onClick={retry}>重新验证</button>
+          <button type="button" onClick={() => { void signOutAccount().catch(retry); }}>退出账户</button>
+        </div>}
+      </main>
+    </dialog>
   );
+}
+
+function CanvasWorkspace() {
+  const { profile, locked, issue, retry } = useWorkspaceGate();
+  if (!profile) return locked
+    ? <main className="account-opening" role="status">正在验证登录状态…</main>
+    : <AccountDialog sessionIssue={issue} onRetrySession={issue ? retry : undefined} />;
+
+  return <>
+    <div hidden={locked} inert={locked} style={{ display: locked ? "none" : "contents" }}>
+      <WorkspaceOwnerContext.Provider value={profile.id}>
+        <App key={profile.id} ownerId={profile.id} accountLabel={profile.email || profile.handle || "我的账户"}
+          legacyAccount={!profile.email} />
+      </WorkspaceOwnerContext.Provider>
+    </div>
+    {locked && <SessionCover issue={issue} retry={retry} />}
+  </>;
 }
 
 createRoot(document.getElementById("root")!).render(<CanvasWorkspace />);

@@ -123,7 +123,7 @@ button.account-entry:hover, .account-close:hover {
 .account-dialog button { color: inherit; font: inherit; }
 .account-dialog button:disabled { opacity: .52; cursor: default; }
 .account-dialog :is(input,button):focus-visible { outline: 2px solid var(--account-action); outline-offset: 3px; }
-.account-close, .account-back, .account-secondary button, .account-guest button, .account-unsaved button {
+.account-close, .account-back, .account-secondary button, .account-unsaved button {
   border: 0; background: transparent;
 }
 .account-close {
@@ -135,7 +135,15 @@ button.account-entry:hover, .account-close:hover {
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 0;
 }
 .account-dialog .account-back { font-size: 13px; font-weight: 650; color: var(--account-muted); }
-.account-identity { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; overflow-wrap: anywhere; }
+.account-profile {
+  --canvas-avatar-size: 52px;
+  display: flex; align-items: center; width: 100%; gap: 12px; margin-bottom: 16px;
+  padding: 12px; border: 1px solid #c9b7be; border-radius: 14px; background: #fffdfc; text-align: left;
+}
+.account-profile > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.account-profile > svg { flex-shrink: 0; color: var(--account-muted); }
+.account-dialog .account-profile small { margin: 1px 0 0; color: var(--account-action); }
+.account-avatar-issue button, .account-revalidate { border: 0; padding: 0; background: transparent; text-decoration: underline; }
 .account-field { display: grid; gap: 7px; margin-top: 16px; }
 .account-field label { font-size: 13px; font-weight: 650; }
 .account-field input {
@@ -166,15 +174,14 @@ button.account-entry:hover, .account-close:hover {
   display: grid; place-items: center; border-radius: 50%; color: white; background: var(--account-action);
 }
 .account-slide:disabled .account-slide-thumb { background: #686165; }
-.account-secondary, .account-guest {
+.account-secondary {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
 }
 .account-secondary { margin-top: 9px; }
-.account-secondary button, .account-guest button, .account-unsaved button {
+.account-secondary button, .account-unsaved button {
   padding: 4px 0; text-decoration: underline; text-underline-offset: 4px;
 }
-.account-secondary button, .account-guest button { font-size: 13px; font-weight: 650; }
-.account-guest { margin-top: 19px; padding-top: 13px; border-top: 1px solid #bba8ae70; font-size: 12px; color: var(--account-muted); }
+.account-secondary button { font-size: 13px; font-weight: 650; }
 .account-dialog .account-error, .account-unsaved { margin: 12px 0 0; color: #a52f4c; font-size: 13px; }
 .account-dialog .account-info { margin: 12px 0 0; padding: 9px 12px; border-radius: 9px; background: #edf5ee; color: #315a3d; font-size: 13px; }
 .account-binding {
@@ -234,7 +241,7 @@ button.account-entry:hover, .account-close:hover {
 }
 
 @media (max-width: 700px) {
-  .account-guest-prefix { display: none; }
+  .account-entry { --canvas-avatar-size: 24px; }
   .account-name { max-width: 4em; }
   button.account-entry { padding: 0 7px; height: 32px; }
 }
@@ -252,6 +259,6 @@ button.account-entry:hover, .account-close:hover {
 }
 
 @media (max-width: 360px) {
-  button.account-entry > svg { display: none; }
+  button.account-entry .account-name { display: none; }
   .capsule-center button { padding: 0 6px; }
 }
