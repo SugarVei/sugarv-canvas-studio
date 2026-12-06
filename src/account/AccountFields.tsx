@@ -63,11 +63,11 @@ export function RecoveryCard({ code, handle, confirmed, onConfirm }: {
   </>;
 }
 
-export function LoginSubmit({ busy, warned }: { busy: boolean; warned: boolean }) {
+export function LoginSubmit({ busy, warned, disabled }: { busy: boolean; warned: boolean; disabled: boolean }) {
   const origin = useRef<number | null>(null);
   const suppressClick = useRef(false);
   const [progress, setProgress] = useState(0);
-  return <button type="submit" className="account-slide" disabled={busy} aria-label={warned ? "仍然登录" : "登录"}
+  return <button type="submit" className="account-slide" disabled={disabled || busy} aria-label={warned ? "仍然登录" : "登录"}
     style={{ "--progress": progress } as CSSProperties}
     onPointerDown={e => {
       if (!e.isPrimary || e.button !== 0) return;

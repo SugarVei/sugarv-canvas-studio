@@ -165,6 +165,7 @@ button.account-entry:hover, .account-close:hover {
   left: calc(3px + (100% - 56px) * var(--progress, 0)); width: 50px; height: 50px;
   display: grid; place-items: center; border-radius: 50%; color: white; background: var(--account-action);
 }
+.account-slide:disabled .account-slide-thumb { background: #686165; }
 .account-secondary, .account-guest, .account-code-actions {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
 }

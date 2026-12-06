@@ -182,7 +182,7 @@ export function AccountDialog({ ownerId, accountLabel, sessionIssue, pendingSave
                   {allowUnsaved && <div className="account-unsaved" role="alert">
                     当前草稿未保存。切换空间前可先<button type="button" onClick={onBackup}>下载备份</button>。
                   </div>}
-                  {screen === "login" ? <LoginSubmit busy={busy} warned={allowUnsaved} />
+                  {screen === "login" ? <LoginSubmit busy={busy} warned={allowUnsaved} disabled={!identifier.trim() || !password} />
                     : <button className="account-submit" type="submit" disabled={busy || (generating && !confirmedCode)}>
                         {busy ? "处理中…" : (allowUnsaved ? "仍然" : "") + actions[screen]}
                       </button>}
