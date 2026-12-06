@@ -1,4 +1,5 @@
 import { handleIdentity, normalizeHandle, validatePassword } from "../_shared/canvasIdentity.ts";
+import { recoveryDigest } from "../_shared/canvasRecovery.ts";
 
 const headers = {
   "Access-Control-Allow-Origin": "*",
@@ -33,6 +34,7 @@ Deno.serve(async (request) => {
   if (!request.headers.get("content-type")?.includes("application/json")) return reply(415, "注册请求格式错误。");
   if (Number(request.headers.get("content-length")) > 2048) return reply(413, "注册信息过长。");
   let handle: string, password: string;
+  let recoveryHash: string | undefined;
   try {
     const input = await request.text();
     if (input.length > 2048) return reply(413, "注册信息过长。");
@@ -41,6 +43,10 @@ Deno.serve(async (request) => {
     handle = normalizeHandle(values.handle);
     password = values.password;
     validatePassword(password);
+    if (values.recoveryCode !== undefined) {
+      if (typeof values.recoveryCode !== "string") return reply(400, "恢复码格式不正确。");
+      recoveryHash = await recoveryDigest(values.recoveryCode);
+    }
   } catch (error) {
     return reply(400, error instanceof SyntaxError ? "注册请求格式错误。" : (error as Error).message);
   }
@@ -57,7 +63,8 @@ Deno.serve(async (request) => {
       method: "POST", headers: adminHeaders,
       body: JSON.stringify({
         email: await handleIdentity(handle), password, email_confirm: true,
-        app_metadata: { canvas_account: true, canvas_handle: handle }, user_metadata: { canvas_handle: handle },
+        app_metadata: { canvas_account: true, canvas_handle: handle, canvas_recovery_seed: recoveryHash },
+        user_metadata: { canvas_handle: handle },
       }),
     });
     if (result.ok) return reply(201);

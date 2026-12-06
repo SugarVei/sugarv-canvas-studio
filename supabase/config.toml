@@ -1,3 +1,8 @@
 [functions.canvas-register]
 # Registration accepts the project's public API key and applies a server-side quota.
 verify_jwt = false
+
+[functions.canvas-recovery]
+# Reset accepts a one-time recovery code. Account settings authenticate the user
+# and check their active session inside the function.
+verify_jwt = false

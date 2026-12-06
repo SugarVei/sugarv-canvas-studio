@@ -1,8 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { handleIdentity, normalizeHandle, validatePassword } from "../supabase/functions/_shared/canvasIdentity";
 
-const url = import.meta.env.VITE_CANVAS_SUPABASE_URL || "https://yhtrifqtjcnhynpyndbz.supabase.co";
-const publishableKey = import.meta.env.VITE_CANVAS_SUPABASE_KEY || "sb_publishable_ARcJifW_WeVgG_i6VBNtvQ_Bq_blHXj";
+export const url = import.meta.env.VITE_CANVAS_SUPABASE_URL || "https://yhtrifqtjcnhynpyndbz.supabase.co";
+export const publishableKey = import.meta.env.VITE_CANVAS_SUPABASE_KEY || "sb_publishable_ARcJifW_WeVgG_i6VBNtvQ_Bq_blHXj";
 export const authClient = createClient(url, publishableKey, {
   auth: { storageKey: "sugarv-canvas:auth:v1", detectSessionInUrl: false },
 });
@@ -21,14 +21,14 @@ export async function signInAccount(identifier: string, password: string) {
   }
 }
 
-export async function registerAccount(identifier: string, password: string) {
+export async function registerAccount(identifier: string, password: string, recoveryCode: string) {
   const handle = normalizeHandle(identifier);
   validatePassword(password);
   let response: Response;
   try {
     response = await fetch(url + "/functions/v1/canvas-register", {
       method: "POST", headers: { apikey: publishableKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ handle, password }),
+      body: JSON.stringify({ handle, password, recoveryCode }),
     });
   } catch {
     throw new Error("无法连接注册服务，请检查网络后重试。");
