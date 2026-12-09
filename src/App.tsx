@@ -900,6 +900,17 @@ export function App({ ownerId, accountLabel, legacyAccount = false, sessionIssue
             onMoveScreen={moveScreen}
             onDropItem={addToScreen}
             onCreateLink={createFlowLink}
+            onUpdateComponentHtml={(screenId, itemId, html) => {
+              updateScreen(screenId, (s) => ({
+                ...s,
+                items: s.items.map((i) =>
+                  i.id === itemId && i.kind === "component" && i.component
+                    ? { ...i, component: { ...i.component, html } }
+                    : i,
+                ),
+              }));
+              message("已将修改后的源码同步至画布组件");
+            }}
             onPreviewNavigate={(name) => message(`已跳转至「${name}」`)}
           />
 

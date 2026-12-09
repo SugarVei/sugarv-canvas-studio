@@ -30,7 +30,10 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   const isDocument = path === "/" || path === "/index.html";
-  const isComponent = path === "/component-library.json" || /^\/component-files\/[a-f0-9]{64}\.json$/.test(path);
+  const isComponent =
+    path === "/component-library.json" ||
+    /^\/component-files\/[a-f0-9]{64}\.json$/.test(path) ||
+    /^\/widget-sources\/[A-Za-z0-9_-]+\.json$/.test(path);
   const isThumbnail = /^\/component-thumbnails\/[A-Za-z0-9_-]+\.webp$/.test(path);
   if (!isDocument && !isComponent && !isThumbnail) {
     res.writeHead(404).end();

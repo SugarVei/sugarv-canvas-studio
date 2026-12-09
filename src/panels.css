@@ -54,9 +54,9 @@
 }
 
 .library-panel {
-  width: 268px;
-  max-height: min(550px, calc(100vh - 172px));
-  max-height: min(550px, calc(100dvh - 172px));
+  width: 420px;
+  max-height: min(560px, calc(100vh - 172px));
+  max-height: min(560px, calc(100dvh - 172px));
 }
 
 .inspector {
@@ -396,15 +396,15 @@
 .ui-tile .ui-thumb { padding: 0; }
 .ui-tile-preview {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: clamp(4px, 1.2cqi, 7px);
+  right: clamp(4px, 1.2cqi, 7px);
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: clamp(22px, 5.8cqi, 28px);
+  height: clamp(22px, 5.8cqi, 28px);
   padding: 0;
   border: 1px solid var(--sc-border-card) !important;
-  border-radius: 7px;
+  border-radius: clamp(6px, 1.8cqi, 9px);
   background: var(--sc-surface-solid);
   color: var(--sc-ink-secondary);
 }
@@ -513,6 +513,8 @@
 
 .shelf-scroll {
   padding: 4px 12px 16px;
+  container-type: inline-size;
+  container-name: shelf;
 }
 
 .floating-card h2 {
@@ -574,11 +576,11 @@
   padding-top: 2px;
 }
 
-/* Auto-reflow component grid as user widens the resizable left card! */
+/* Fixed 3-column component grid that scales fluidly with card size */
 .widget-shelf {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-  gap: 10px 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(8px, 2.8cqi, 16px) clamp(7px, 2.2cqi, 14px);
 }
 
 .widget-tile {
@@ -599,11 +601,11 @@
   aspect-ratio: 1.5;
   display: grid;
   place-items: center;
-  padding: 5px;
+  padding: clamp(4px, 1.4cqi, 9px);
   background: var(--sc-surface-solid);
   overflow: hidden;
   border: 1px solid var(--sc-border-card);
-  border-radius: var(--sc-radius-tile);
+  border-radius: clamp(8px, 2.4cqi, 13px);
   position: relative;
   color: var(--sc-ink-muted);
   transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
@@ -619,25 +621,25 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  border-radius: 7px;
+  border-radius: clamp(5px, 1.6cqi, 9px);
   display: block;
   user-select: none;
 }
 
 .thumb[class*="thumb-agent-"] {
   background: #f3f1ea;
-  padding: 6px;
+  padding: clamp(5px, 1.6cqi, 10px);
 }
 
 .thumb[class*="thumb-agent-"] img {
-  border-radius: 9px;
+  border-radius: clamp(7px, 2cqi, 11px);
 }
 
 .tile-caption {
   display: block;
-  font-size: 11.5px;
+  font-size: clamp(11px, 2.8cqi, 13px);
   line-height: 1.4;
-  margin: 5px 2px 0;
+  margin: clamp(4px, 1.4cqi, 7px) 2px 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -650,15 +652,15 @@
 
 .thumb-add {
   position: absolute;
-  height: 18px;
-  width: 18px;
+  height: clamp(17px, 4.4cqi, 22px);
+  width: clamp(17px, 4.4cqi, 22px);
   display: grid;
   place-items: center;
-  right: 5px;
-  bottom: 5px;
+  right: clamp(4px, 1.3cqi, 7px);
+  bottom: clamp(4px, 1.3cqi, 7px);
   background: var(--sc-surface-solid);
   border: 1px solid rgba(201, 100, 66, 0.35);
-  border-radius: 6px;
+  border-radius: clamp(5px, 1.5cqi, 7px);
   color: var(--sc-accent);
   opacity: 0;
   transition: opacity 0.14s ease;

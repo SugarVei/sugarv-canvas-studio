@@ -36,7 +36,7 @@ const LIMITS: Record<
   FloatingCardSide,
   { defaultW: number; defaultH?: number; minW: number; maxW: number; minH: number }
 > = {
-  left: { defaultW: 268, defaultH: 540, minW: 228, maxW: 560, minH: 250 },
+  left: { defaultW: 420, defaultH: 560, minW: 312, maxW: 720, minH: 250 },
   right: { defaultW: 268, minW: 240, maxW: 460, minH: 240 },
 };
 
@@ -363,7 +363,13 @@ export function useFloatingCards() {
     const ref = side === "left" ? leftRef : rightRef;
     const lim = LIMITS[side];
     const custom = stored[side];
-    const width = custom?.w ?? lim.defaultW;
+    const maxW =
+      typeof window !== "undefined"
+        ? Math.min(lim.maxW, window.innerWidth - 24)
+        : lim.maxW;
+    const width = Math.round(
+      Math.max(lim.minW, Math.min(maxW, custom?.w ?? lim.defaultW)),
+    );
     const def = defaultPos(side, width);
     const x = custom?.x ?? def.x;
     const y = custom?.y ?? def.y;

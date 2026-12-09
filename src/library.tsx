@@ -9,6 +9,7 @@ import { catalog } from "../library/catalog";
 import { Compare } from "../library/blocks/image-compare/Compare";
 import { AgentLoadingCard, agentLoadingStates } from "../library/blocks/agent-loading/AgentLoading";
 import agentGalleryHtml from "../library/blocks/agent-loading/gallery.html?raw";
+export { agentGalleryHtml };
 import { dimensions } from "../library/dimensions";
 import license from "../library/LICENSE?raw";
 import thirdParty from "../library/THIRD_PARTY.md?raw";

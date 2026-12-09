@@ -282,12 +282,22 @@
   background: rgba(201, 100, 66, 0.025);
 }
 
-/* Element-level Drag-to-Connect Flow Port on Right Edge */
-.sv-item-wire-port {
+/* Element-level Side Actions: Flow Port (+) & Source Preview (</>) */
+.sv-item-side-actions {
   position: absolute;
   right: calc(-14 * var(--sv-line));
   top: 50%;
   transform: translate(50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(5 * var(--sv-line));
+  pointer-events: none;
+}
+
+.sv-item-wire-port,
+.sv-item-source-port {
+  position: relative;
   width: calc(20 * var(--sv-line));
   height: calc(20 * var(--sv-line));
   border-radius: 999px;
@@ -298,15 +308,24 @@
   place-items: center;
   padding: 0;
   pointer-events: auto;
-  cursor: crosshair;
   box-shadow: 0 3px 10px rgba(201, 100, 66, 0.25);
   transition: transform 0.14s ease, background 0.14s ease, color 0.14s ease;
 }
 
-.sv-item-wire-port:hover {
+.sv-item-wire-port {
+  cursor: crosshair;
+}
+
+.sv-item-source-port {
+  cursor: pointer;
+}
+
+.sv-item-wire-port:hover,
+.sv-item-source-port:hover,
+.sv-item-source-port.is-active {
   background: #c96442;
   color: #fffefb;
-  transform: translate(50%, -50%) scale(1.18);
+  transform: scale(1.15);
 }
 
 .sv-size-grip {
@@ -567,4 +586,199 @@
   .sv-wire-draft {
     animation: none;
   }
+}
+
+/* =========================================================
+   Floating Item Source Popover & Minimal Fullscreen Editor
+   ========================================================= */
+.sv-source-popover {
+  position: fixed;
+  z-index: 95;
+  width: min(440px, calc(100vw - 28px));
+  max-height: min(380px, calc(100vh - 28px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid rgba(31, 30, 29, 0.11);
+  background: rgba(255, 254, 251, 0.96);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  box-shadow:
+    0 4px 14px rgba(20, 20, 19, 0.08),
+    0 18px 46px rgba(20, 20, 19, 0.16);
+  color: #1f1e1d;
+  user-select: text;
+}
+
+.sv-source-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px 9px 13px;
+  border-bottom: 1px solid rgba(31, 30, 29, 0.08);
+  background: rgba(250, 249, 245, 0.72);
+  flex-shrink: 0;
+}
+
+.sv-source-popover-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1f1e1d;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.sv-source-popover-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sv-source-popover-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(31, 30, 29, 0.1);
+  background: #fffefb;
+  color: #4f4c45;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.sv-source-popover-btn:hover:not(:disabled) {
+  background: #f5f3ec;
+  color: #1f1e1d;
+}
+
+.sv-source-popover-btn.is-primary {
+  background: #c96442;
+  border-color: #c96442;
+  color: #fffefb;
+}
+
+.sv-source-popover-btn.is-primary:hover:not(:disabled) {
+  background: #b65736;
+  border-color: #b65736;
+  color: #fffefb;
+}
+
+.sv-source-popover-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.sv-source-popover-body {
+  flex: 1;
+  min-height: 90px;
+  overflow: auto;
+  padding: 11px 13px 13px;
+  background: #faf9f5;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(31, 30, 29, 0.16) transparent;
+}
+
+.sv-source-popover-body pre {
+  margin: 0;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, ui-monospace, monospace;
+  font-size: 11.5px;
+  line-height: 1.62;
+  color: #272522;
+  white-space: pre;
+  tab-size: 2;
+}
+
+.sv-source-popover-status {
+  margin: 18px 0;
+  text-align: center;
+  font-size: 12px;
+  color: #7c786e;
+}
+
+/* Fallback Minimal Fullscreen Code Editor (no extra text) */
+.sv-minimal-editor-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: #faf9f5;
+  display: flex;
+  justify-content: center;
+}
+
+.sv-minimal-editor-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.sv-minimal-editor-area {
+  width: 100%;
+  max-width: 980px;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: #1f1e1d;
+  padding: 48px clamp(24px, 6vw, 68px) 64px;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, ui-monospace, monospace;
+  font-size: 13.5px;
+  line-height: 1.72;
+  tab-size: 2;
+  white-space: pre;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(31, 30, 29, 0.16) transparent;
+}
+
+.sv-minimal-editor-actions {
+  position: fixed;
+  top: 18px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 210;
+}
+
+.sv-minimal-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(31, 30, 29, 0.12) !important;
+  background: rgba(255, 254, 251, 0.88);
+  backdrop-filter: blur(10px);
+  color: rgba(31, 30, 29, 0.64);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease, transform 0.14s ease;
+}
+
+.sv-minimal-icon-btn:hover {
+  border-color: rgba(31, 30, 29, 0.28) !important;
+  color: #1f1e1d;
+  background: #fffefb;
+  transform: translateY(-1px);
+}
+
+.sv-minimal-icon-btn.is-dirty {
+  border-color: #c96442 !important;
+  color: #c96442;
+}
+
+.sv-minimal-icon-btn.is-done {
+  border-color: #4f7b58 !important;
+  color: #4f7b58;
 }

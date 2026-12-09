@@ -14,12 +14,14 @@ import type {
 } from "react";
 import {
   ArrowLeft,
+  Code2,
   Monitor,
   MousePointer2,
   Plus,
   Smartphone,
 } from "lucide-react";
 import { Content } from "./Content";
+import { ItemSourcePopover } from "./ItemSourcePopover";
 import { itemNavigation } from "./buttonControls";
 import { itemName } from "./model";
 import type {
@@ -63,6 +65,7 @@ type StageProps = {
   onMoveScreen: (screenId: string, pos: Point) => void;
   onDropItem: (screenId: string, key: string, x: number, y: number) => void;
   onCreateLink: (fromPageId: string, toPageId: string, fromItemId?: string) => void;
+  onUpdateComponentHtml?: (screenId: string, itemId: string, html: string) => void;
   onPreviewNavigate?: (screenName: string) => void;
 };
 
@@ -239,6 +242,7 @@ export function Stage({
   onMoveScreen,
   onDropItem,
   onCreateLink,
+  onUpdateComponentHtml,
   onPreviewNavigate,
 }: StageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -260,6 +264,54 @@ export function Stage({
   const [dropScreenId, setDropScreenId] = useState<string | null>(null);
   const [panning, setPanning] = useState(false);
   const [space, setSpace] = useState(false);
+  const [sourcePopover, setSourcePopover] = useState<{
+    screenId: string;
+    itemId: string;
+    anchorRect: DOMRect;
+  } | null>(null);
+  const sourceBtnRef = useRef<HTMLButtonElement | null>(null);
+  const sourceCloseTimerRef = useRef<number | null>(null);
+
+  const clearSourceCloseTimer = useCallback(() => {
+    if (sourceCloseTimerRef.current !== null) {
+      window.clearTimeout(sourceCloseTimerRef.current);
+      sourceCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleCloseSourcePopover = useCallback(() => {
+    clearSourceCloseTimer();
+    sourceCloseTimerRef.current = window.setTimeout(() => {
+      setSourcePopover(null);
+    }, 180);
+  }, [clearSourceCloseTimer]);
+
+  const openSourcePopover = useCallback(
+    (screenId: string, itemId: string, target: HTMLElement) => {
+      clearSourceCloseTimer();
+      setSourcePopover({
+        screenId,
+        itemId,
+        anchorRect: target.getBoundingClientRect(),
+      });
+    },
+    [clearSourceCloseTimer],
+  );
+
+  useEffect(() => () => clearSourceCloseTimer(), [clearSourceCloseTimer]);
+
+  useEffect(() => {
+    if (preview || !selectedId) {
+      clearSourceCloseTimer();
+      setSourcePopover(null);
+    }
+  }, [preview, selectedId, clearSourceCloseTimer]);
+
+  useEffect(() => {
+    if (!sourcePopover || !sourceBtnRef.current) return;
+    const rect = sourceBtnRef.current.getBoundingClientRect();
+    setSourcePopover((prev) => (prev ? { ...prev, anchorRect: rect } : prev));
+  }, [cam, viewSize, selectedId]);
 
   // Preview navigation history
   const [previewScreenId, setPreviewScreenId] = useState(activeScreenId);
@@ -677,6 +729,8 @@ export function Stage({
     if (preview || e.button !== 0 || !e.isPrimary || space) return;
     e.preventDefault();
     e.stopPropagation();
+    clearSourceCloseTimer();
+    setSourcePopover(null);
     onSelectScreen(screen.id);
     onSelectItem(screen.id, null);
     onSelectLink(null);
@@ -697,6 +751,8 @@ export function Stage({
     if (preview || e.button !== 0 || !e.isPrimary || space) return;
     e.preventDefault();
     e.stopPropagation();
+    clearSourceCloseTimer();
+    setSourcePopover(null);
     if (operation === "move") e.currentTarget.focus({ preventScroll: true });
     onSelectScreen(screen.id);
     onSelectItem(screen.id, item.id);
@@ -721,6 +777,8 @@ export function Stage({
     if (preview || e.button !== 0 || !e.isPrimary) return;
     e.preventDefault();
     e.stopPropagation();
+    clearSourceCloseTimer();
+    setSourcePopover(null);
     const draft: WireDraft = {
       pointer: e.pointerId,
       fromPageId,
@@ -1037,7 +1095,7 @@ export function Stage({
                         e.button === 0 &&
                         !space &&
                         !(e.target as Element).closest(
-                          "[data-item-id],.sv-size-grip,.sv-item-wire-port",
+                          "[data-item-id],.sv-size-grip,.sv-item-wire-port,.sv-item-source-port,.sv-item-side-actions",
                         )
                       ) {
                         onSelectScreen(screen.id);
@@ -1127,29 +1185,65 @@ export function Stage({
                             />
                           ),
                         )}
-                        {/* Element Drag-to-Connect Flow Port */}
-                        <button
-                          type="button"
-                          className="sv-item-wire-port"
-                          aria-label="从此元素拖出页面跳转连线"
-                          title="按住拖向另一个页面，为该元素创建点击跳转连线"
-                          onPointerDown={(e) =>
-                            startWireDrag(
-                              e,
-                              screen.id,
-                              {
-                                x: pos.x + selectedRect.x + selectedRect.w,
-                                y: pos.y + selectedRect.y + selectedRect.h / 2,
-                              },
-                              selectedItem.id,
-                            )
-                          }
-                        >
-                          <Plus
-                            size={Math.round(11 * invScale)}
-                            strokeWidth={2.5}
-                          />
-                        </button>
+                        {/* Element-level Side Actions: Flow Port (+) & Source Preview (</>) */}
+                        <div className="sv-item-side-actions">
+                          <button
+                            type="button"
+                            className="sv-item-wire-port"
+                            aria-label="从此元素拖出页面跳转连线"
+                            title="按住拖向另一个页面，为该元素创建点击跳转连线"
+                            onPointerDown={(e) =>
+                              startWireDrag(
+                                e,
+                                screen.id,
+                                {
+                                  x: pos.x + selectedRect.x + selectedRect.w,
+                                  y: pos.y + selectedRect.y + selectedRect.h / 2,
+                                },
+                                selectedItem.id,
+                              )
+                            }
+                          >
+                            <Plus
+                              size={Math.round(11 * invScale)}
+                              strokeWidth={2.5}
+                            />
+                          </button>
+                          <button
+                            ref={sourceBtnRef}
+                            type="button"
+                            className={
+                              "sv-item-source-port" +
+                              (sourcePopover?.itemId === selectedItem.id
+                                ? " is-active"
+                                : "")
+                            }
+                            aria-label="查看组件源码"
+                            title="悬停查看源码"
+                            onMouseEnter={(e) =>
+                              openSourcePopover(
+                                screen.id,
+                                selectedItem.id,
+                                e.currentTarget,
+                              )
+                            }
+                            onMouseLeave={scheduleCloseSourcePopover}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openSourcePopover(
+                                screen.id,
+                                selectedItem.id,
+                                e.currentTarget,
+                              );
+                            }}
+                          >
+                            <Code2
+                              size={Math.round(11 * invScale)}
+                              strokeWidth={2.3}
+                            />
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1299,6 +1393,37 @@ export function Stage({
           })}
         </div>
       </div>
+
+      {!preview &&
+        sourcePopover &&
+        (() => {
+          const popScreen = doc.screens.find(
+            (s) => s.id === sourcePopover.screenId,
+          );
+          const popItem = popScreen?.items.find(
+            (i) => i.id === sourcePopover.itemId,
+          );
+          if (!popScreen || !popItem) return null;
+          return (
+            <ItemSourcePopover
+              item={popItem}
+              device={device}
+              anchorRect={sourcePopover.anchorRect}
+              onMouseEnter={clearSourceCloseTimer}
+              onMouseLeave={scheduleCloseSourcePopover}
+              onClose={() => {
+                clearSourceCloseTimer();
+                setSourcePopover(null);
+              }}
+              onUpdateHtml={
+                popItem.kind === "component" && onUpdateComponentHtml
+                  ? (nextHtml) =>
+                      onUpdateComponentHtml(popScreen.id, popItem.id, nextHtml)
+                  : undefined
+              }
+            />
+          );
+        })()}
     </section>
   );
 }
